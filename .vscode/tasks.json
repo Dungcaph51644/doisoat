@@ -1,0 +1,26 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Chạy web đối soát CTV",
+      "type": "shell",
+      "command": "npm run dev -- --port 5173",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Build Netlify",
+      "type": "shell",
+      "command": "npm run build",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Kiểm thử",
+      "type": "shell",
+      "command": "npm test",
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

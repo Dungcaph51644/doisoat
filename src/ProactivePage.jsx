@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import DeveloperCredit from "./DeveloperCredit.jsx";
 import { useContractSelection, SelectionToolbar, SelectionHeader, SelectionCheckbox } from "./ContractSelection.jsx";
 import {
   AlertTriangle,
@@ -1089,6 +1090,7 @@ export default function ProactivePage({ active }) {
             />
           </div>
         </footer>
+        <DeveloperCredit />
       </main>
       {busy && (
         <div className="busy-overlay" role="status" aria-live="polite">

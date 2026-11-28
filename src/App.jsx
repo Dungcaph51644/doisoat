@@ -27,6 +27,7 @@ import {
   BriefcaseBusiness,
 } from "lucide-react";
 import ProactivePage from "./ProactivePage.jsx";
+import DeveloperCredit from "./DeveloperCredit.jsx";
 import { useContractSelection, SelectionToolbar, SelectionHeader, SelectionCheckbox } from "./ContractSelection.jsx";
 import { reconcile, summarizeCtv, ctvInfo, paymentWarnings, SOURCE_COLUMNS } from "./lib/reconcile.js";
 import { exportFilename } from "./lib/export.js";
@@ -1365,6 +1366,7 @@ export default function App() {
               />
             </div>
           </footer>
+          <DeveloperCredit />
         </main>
       </div>
       <ProactivePage active={mode === "proactive"} />

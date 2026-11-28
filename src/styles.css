@@ -2419,3 +2419,184 @@ th {
     font-size: 12px;
   }
 }
+/* Animated signature shared by both reconciliation pages. */
+.developer-credit {
+  --credit-motion: running;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  min-height: 146px;
+  margin: 0 0 8px;
+  padding: 28px 60px;
+  overflow: hidden;
+  border: 1px solid #799d80;
+  border-radius: 16px;
+  background: #173e30;
+  box-shadow: 0 12px 32px #1e503515, inset 0 0 36px #76b58a14;
+}
+.developer-credit::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  width: 160%;
+  height: 850%;
+  background: conic-gradient(from 0deg, transparent 25%, #b8f2c8 35%, #f3d58e 40%, transparent 50%, transparent 80%, #a0ddba 90%, transparent);
+  animation: credit-orbit 13s linear infinite;
+}
+.developer-credit::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 1px;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 100%, #2a6548 0%, #1c4937 40%, #143a2c 100%);
+}
+.credit-monogram {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 62px;
+  width: 62px;
+  height: 62px;
+  border: 1px solid #a5d7b15c;
+  border-radius: 50%;
+  background: #b1e1bd12;
+  box-shadow: 0 0 25px #b5e7bc14;
+  animation: credit-float 5s ease-in-out infinite;
+}
+.credit-initials {
+  font-size: 20px;
+  letter-spacing: -1px;
+  font-weight: 700;
+  color: #f3e5b7;
+}
+.credit-orbit {
+  position: absolute;
+  inset: -9px;
+  border: 1px dashed #b8debb70;
+  border-radius: 50%;
+  animation: credit-orbit 20s linear infinite;
+}
+.credit-orbit::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f0d99a;
+  box-shadow: 0 0 12px #f6dc94;
+}
+.credit-orbit-inner {
+  inset: -4px;
+  border-style: solid;
+  border-color: #a6d6b32b;
+  animation-direction: reverse;
+  animation-duration: 11s;
+}
+.credit-sparkle {
+  position: absolute;
+  top: -14px;
+  right: -13px;
+  color: #f0d99a;
+  animation: credit-sparkle 4s ease-in-out infinite;
+}
+.credit-copy { position: relative; text-align: center; }
+.credit-label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #cee4d0;
+}
+.credit-name {
+  display: block;
+  color: #fff1c8;
+  font-size: clamp(28px, 3.5vw, 38px);
+  line-height: 1.4;
+  letter-spacing: 1px;
+  text-shadow: 0 0 18px #f8db7740;
+  animation: credit-glow 5s ease-in-out infinite;
+}
+.credit-name > span {
+  display: inline-block;
+  animation: credit-letter 4.5s ease-in-out infinite;
+  animation-delay: calc(var(--letter) * 0.12s);
+}
+.credit-underline {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 2px;
+  margin-top: 3px;
+  overflow: hidden;
+  background: linear-gradient(90deg, transparent, #dfc77c8c, transparent);
+}
+.credit-underline::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 30%, #fff4c7 50%, transparent 70%);
+  animation: credit-shine 4s ease-in-out infinite;
+}
+.credit-ambient { position: absolute; inset: 0; pointer-events: none; }
+.credit-ambient > span {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #d1e6b6;
+  box-shadow: 0 0 12px #d9e5ab80;
+  animation: credit-drift 8s ease-in-out infinite;
+}
+.credit-ambient > span:nth-child(1) { left: 12%; top: 65%; }
+.credit-ambient > span:nth-child(2) { left: 27%; top: 22%; animation-delay: -3s; width: 3px; height: 3px; }
+.credit-ambient > span:nth-child(3) { right: 13%; top: 32%; animation-delay: -5s; }
+.credit-ambient > span:nth-child(4) { right: 28%; top: 75%; animation-delay: -1s; width: 3px; height: 3px; }
+.credit-motion-toggle {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #bddec14d;
+  border-radius: 50%;
+  background: #ffffff0a;
+  color: #daebd6;
+  transition: background 0.2s, transform 0.2s;
+}
+.credit-motion-toggle:hover { background: #ffffff1c; transform: scale(1.08); }
+.credit-motion-toggle:focus-visible { outline: 2px solid #f3d58e; outline-offset: 3px; }
+.developer-credit.is-paused { --credit-motion: paused; }
+.developer-credit, .developer-credit *, .developer-credit::before, .developer-credit::after,
+.developer-credit *::before, .developer-credit *::after { animation-play-state: var(--credit-motion); }
+.developer-credit.is-paused *, .developer-credit.is-paused::before, .developer-credit.is-paused::after,
+.developer-credit.is-paused *::before, .developer-credit.is-paused *::after { animation-play-state: paused; }
+@keyframes credit-orbit { to { transform: rotate(360deg); } }
+@keyframes credit-float { 0%, 100% { transform: translateY(2px); } 50% { transform: translateY(-4px); } }
+@keyframes credit-sparkle { 0%, 100% { transform: scale(0.85) rotate(-8deg); opacity: 0.65; } 50% { transform: scale(1.15) rotate(12deg); opacity: 1; } }
+@keyframes credit-letter { 0%, 20%, 65%, 100% { transform: translateY(0); } 38% { transform: translateY(-5px); } }
+@keyframes credit-glow { 0%, 100% { text-shadow: 0 0 12px #f8db7730; } 50% { text-shadow: 0 0 25px #f8db7770, 0 0 45px #e9ce7a30; } }
+@keyframes credit-shine { 0%, 15% { transform: translateX(-110%); } 70%, 100% { transform: translateX(110%); } }
+@keyframes credit-drift { 0%, 100% { transform: translate(0, 8px); opacity: 0.2; } 50% { transform: translate(12px, -12px); opacity: 0.8; } }
+@media (max-width: 560px) {
+  .developer-credit { min-height: 140px; gap: 21px; padding: 30px 28px; }
+  .credit-monogram { flex-basis: 48px; width: 48px; height: 48px; }
+  .credit-initials { font-size: 17px; }
+  .credit-label { font-size: 9px; letter-spacing: 1.8px; }
+  .credit-name { font-size: 28px; }
+  .credit-motion-toggle { top: 8px; right: 8px; width: 28px; height: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .developer-credit, .developer-credit *, .developer-credit::before, .developer-credit::after,
+  .developer-credit *::before, .developer-credit *::after { animation: none !important; transition: none !important; }
+}

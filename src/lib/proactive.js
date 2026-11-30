@@ -191,6 +191,7 @@ export function reconcileProactive(source, start, end) {
 }
 export function compareProactiveTemplate(result, template) {
   if (!result || !template) return null;
+  if (!template.records.some((row) => row.contract)) return null;
   const keys = new Set(
     result.included.filter((r) => r.contract).map((r) => normalize(r.contract)),
   );

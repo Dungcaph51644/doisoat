@@ -25,15 +25,17 @@ Lệnh preview phục vụ bản build tại http://127.0.0.1:5174. Không mở 
 ## Sử dụng hàng tháng
 
 1. Tải file chiết khấu đại lý `.xlsx`.
-2. Chọn mẫu đối soát gốc ở lần đầu. Mẫu được lưu vào IndexedDB, có nút **Thay mẫu**.
+2. Nếu chưa có mẫu, bấm **Tải mẫu trống** ngay tại thẻ mẫu, kể cả lần đầu vào web. Điền thông tin đơn vị nếu cần, rồi chọn file đó làm mẫu đối soát. Mẫu được lưu vào IndexedDB, có nút **Thay mẫu**. Nút **Mẫu đã chọn** tải lại đúng file bạn đã chọn/lưu. Cả CTV và chủ động đều có mẫu trống riêng.
 3. Nhập ngày bắt đầu và kết thúc. Hai ngày biên đều được tính, bao gồm mọi giờ trong ngày.
 4. Xem chi tiết hợp đồng, tổng CTV, các dòng bị loại, cảnh báo và bảng ánh xạ.
 5. Mở **Thông tin thanh toán**, chọn tài khoản CTV có sẵn trong mẫu hoặc nhập tên chủ tài khoản, số tài khoản và ngân hàng rồi bấm **Lưu thông tin**.
-6. Chọn ngày lập giấy đề nghị và bấm **Xuất file .xlsx**.
+6. Trong phần **Người lập và người ký**, nhập **Nhân viên kinh doanh** và **Kế toán phụ trách** (bắt buộc); bộ phận mặc định **Phòng kinh doanh**. Người ký mặc định: Trưởng phòng kinh doanh **Nguyễn Hải Yến**, Giám đốc **Vũ Chính Thuý**, Kế toán trưởng **Nguyễn Hồng Nhung**, Kế toán thanh toán **Nguyễn Mai Liên**. Có thể mở **Người ký mặc định** để sửa. Bấm **Lưu người lập và người ký** để dùng lại; thông tin cũng tự lưu khi xuất và dùng chung hai mục. Tên NVKD được điền vào đầu bảng chi tiết, người đề nghị và chữ ký; tên từng người ký điền đúng vị trí trên giấy đề nghị, kể cả với mẫu cũ. Chọn ngày lập giấy đề nghị và bấm **Xuất file .xlsx**.
 
 Mẫu và tài khoản lưu riêng theo **địa chỉ web, trình duyệt và thiết bị**. `localhost:5173`, `localhost:5174` và website Netlify có bộ nhớ riêng. Dùng **Sao lưu tài khoản / Khôi phục tài khoản** khi chuyển máy hoặc chuyển địa chỉ. Khôi phục bổ sung/cập nhật theo CTV, giữ các CTV khác. File nguồn không được lưu sau khi tải lại/đóng trang. Không có dữ liệu Excel thật trong bản build công khai.
 
 ## Quy tắc cố định
+
+Giấy đề nghị của cả hai mục mặc định ghi **Kính gửi: Giám đốc Công ty Cổ phần đầu tư CN&TM Softdreams**. Nội dung này có trong mẫu trống tải sẵn và được cập nhật khi xuất, kể cả dùng mẫu đã lưu từ trước.
 
 - Đọc **tên tiêu đề**, chuẩn hóa Unicode, khoảng trắng và chữ hoa/thường. Không dùng vị trí cột nguồn cố định. Hiển thị vị trí đọc thực tế tại tab **Ánh xạ**.
 - Chỉ dùng **Ngày khách hàng TT HĐ** để lọc, không dùng trạng thái thanh toán hoặc ngày ký hợp đồng.
@@ -66,6 +68,8 @@ Mẫu và tài khoản lưu riêng theo **địa chỉ web, trình duyệt và t
 **Doanh thu tính hoa hồng = Giá trị thực hợp đồng − Phí khởi tạo − Phí chênh − Phí thiết kế mẫu hóa đơn.** Các khoản phí trống được tính là 0. Có công thức từng dòng và dòng tổng trong Excel; không dùng phép tính này để thay đổi chiết khấu thanh toán đã lấy từ nguồn. Phí chênh, các khoản khác và ghi chú không có cột tương ứng nên để trống. Nếu giá trị thực hợp đồng bị thiếu, doanh thu dòng đó để trống.
 
 ## Giữ mẫu Excel
+
+Hai mẫu trống có sẵn tại `public/templates/`, được đóng gói trực tiếp trong web và gói Netlify. Mẫu CTV dựa trên file tham chiếu tháng 10 mới, chỉ giữ ba sheet hiện hành Tổng_Hợp, HTT và dntt; mẫu chủ động giữ DNTT và Chi tiết. Giữ định dạng, độ rộng cột, ô gộp và thiết lập trang của biểu mẫu; xóa dữ liệu khách hàng, hợp đồng, tài khoản, tên nhân sự, kỳ cũ, sheet lịch sử và chuỗi/siêu dữ liệu cũ. Mẫu có công thức doanh thu/tổng và các ô thông tin đơn vị để trống. Người dùng không cần tải mẫu của mình lên trước khi tải các mẫu trống này.
 
 Dùng **JSZip** để tạo bản sao gói OOXML của `.xlsx`, và **@xmldom/xmldom** để chỉnh chính xác worksheet XML. Không dựng lại workbook bằng một thư viện làm mất các thành phần không được hỗ trợ.
 
@@ -153,7 +157,7 @@ Cả mục CTV và Khách hàng chủ động đều có ô tích ở từng h�
 - Tìm kiếm, chuyển trang, sửa tài khoản hoặc chuyển qua lại hai mục giữ lựa chọn. Hai mục có lựa chọn độc lập.
 - Tải file nguồn mới, đổi kỳ hoặc tải lại trang sẽ bắt đầu lại với toàn bộ dòng hợp lệ được chọn; lựa chọn không lưu cho kỳ sau.
 - Dòng nghi trùng được chọn độc lập theo vị trí dòng nguồn, không gộp theo số hợp đồng.
-- Riêng CTV, có thể tích dòng ở tab **Bị loại** để chủ động đưa vào đối soát, kể cả 0%, 40%, ngoài kỳ hoặc ngày/tỷ lệ chưa hợp lệ. Dòng đã chọn thêm xuất hiện trong Chi tiết và được cộng vào tổng; vẫn hiện lý do và ghi **Chọn thủ công: …** ở cột Ghi chú của Excel. Ngày/tỷ lệ không hợp lệ được giữ nguyên dạng văn bản, không tự sửa. Bỏ tích sẽ đưa ra khỏi biên bản. Quy tắc mặc định vẫn giữ nguyên; dòng thiếu số tiền hợp lệ vẫn chặn xuất cho đến khi sửa hoặc bỏ tích.
+- Riêng CTV, có thể tích dòng ở tab **Bị loại** để chủ động đưa vào đối soát, kể cả 0%, 40%, ngoài kỳ hoặc ngày/tỷ lệ chưa hợp lệ. Dòng đã chọn thêm xuất hiện trong Chi tiết và được cộng vào tổng; lý do loại chỉ hiển thị trên web, không ghi vào file Excel xuất. Ngày/tỷ lệ không hợp lệ được giữ nguyên dạng văn bản, không tự sửa. Bỏ tích sẽ đưa ra khỏi biên bản. Quy tắc mặc định vẫn giữ nguyên; dòng thiếu số tiền hợp lệ vẫn chặn xuất cho đến khi sửa hoặc bỏ tích.
 - Nếu dòng đang chọn thiếu dữ liệu tài chính thì chặn xuất. Có thể sửa nguồn hoặc chủ động bỏ tích dòng lỗi. Cảnh báo dữ liệu vẫn được giữ để kiểm tra.
 - Mục **Đối chiếu mẫu** so sánh toàn bộ nguồn hợp lệ trong kỳ trước khi tích chọn, nên không thay đổi khi chỉ bỏ tích một hợp đồng.
 

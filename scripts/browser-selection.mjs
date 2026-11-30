@@ -23,6 +23,8 @@ async function exportAndRead(section, name, path) {
 try {
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await busyDone("Đang đọc thiết lập đã lưu…");
+  await page.getByLabel("Nhân viên kinh doanh CTV", { exact: true }).fill("Chu Anh Dũng");
+  await page.getByLabel("Kế toán phụ trách CTV", { exact: true }).fill("Lê Minh Hà");
   const ctv = page.locator(".main-shell").filter({ has: page.locator(".details-table") });
   await page.getByLabel("Ngày bắt đầu", { exact: true }).fill("2026-10-21");
   await page.getByLabel("Ngày kết thúc", { exact: true }).fill("2026-11-20");

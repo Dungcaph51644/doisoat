@@ -70,7 +70,7 @@ test("mẫu thật có Quang/VPBank; xuất không tự lấy tài khoản khi c
   assert.equal((await inspectTemplate(again)).templatePayments.length, 1);
 });
 
-test("xuất dòng CTV tự loại do ngày/tỷ lệ lỗi giữ dữ liệu gốc và lý do thay vì crash hoặc tự loại lại", { skip: !fixture || !source }, async () => {
+test("xuất dòng CTV tự loại giữ dữ liệu gốc, không ghi lý do vào Excel và không tự loại lại", { skip: !fixture || !source }, async () => {
   const base = reconcile(await readSource(source), "2026-10-21", "2026-11-20");
   const row = { ...base.included[0], paidAt: null, rawDate: "ngày cần kiểm tra", rate: null, rawRate: "chưa rõ", reasons: ["Ngày thanh toán không hợp lệ", "Hoa hồng không hợp lệ"] };
   const chosen = summarizeCtv([row], base.start, base.end);
@@ -80,7 +80,7 @@ test("xuất dòng CTV tự loại do ngày/tỷ lệ lỗi giữ dữ liệu g�
   const s = wb.getWorksheet("Tổng_Hợp");
   assert.equal(s.getCell("P4").value, "ngày cần kiểm tra");
   assert.equal(s.getCell("M4").value, "chưa rõ");
-  assert.equal(s.getCell("Q4").value, "Chọn thủ công: Ngày thanh toán không hợp lệ; Hoa hồng không hợp lệ");
+  assert.equal(s.getCell("Q4").value, null);
   assert.equal(s.getCell("N5").result, row.amount);
   assert.equal(wb.getWorksheet("HTT").getCell("E3").value, null);
 });

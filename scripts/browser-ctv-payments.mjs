@@ -9,6 +9,7 @@ const base = process.argv[2] || "http://127.0.0.1:5176/";
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--no-proxy-server"] });
 const context = await browser.newContext({ viewport: { width: 1600, height: 1100 }, acceptDownloads: true });
 const page = await context.newPage(), errors = [];
+page.setDefaultTimeout(120000);
 page.on("pageerror", (e) => errors.push(e.message));
 const original = reconcile(await readSource(await fs.readFile(".private/fixtures/source.xlsx")), "2026-10-21", "2026-11-20");
 const totalWithExcluded = original.total + original.excluded.reduce((sum, row) => sum + row.amount, 0);
@@ -16,6 +17,8 @@ const busyDone = (message) => page.getByText(message, { exact: true }).waitFor({
 try {
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await busyDone("Đang đọc thiết lập đã lưu…");
+  await page.getByLabel("Nhân viên kinh doanh CTV", { exact: true }).fill("Chu Anh Dũng");
+  await page.getByLabel("Kế toán phụ trách CTV", { exact: true }).fill("Lê Minh Hà");
   await page.getByLabel("Ngày bắt đầu", { exact: true }).fill("2026-10-21");
   await page.getByLabel("Ngày kết thúc", { exact: true }).fill("2026-11-20");
   await page.getByLabel("Dữ liệu chiết khấu đại lý", { exact: true }).setInputFiles(".private/fixtures/source.xlsx");
@@ -70,10 +73,11 @@ try {
   for (const row of original.excluded) {
     const index = exportedContracts.indexOf(row.contract);
     assert.ok(index >= 0);
-    assert.match(summary.getCell(`Q${index + 4}`).value, /Chọn thủ công:/);
+    assert.equal(summary.getCell(`Q${index + 4}`).value, null);
   }
   assert.equal(htt.getCell("E3").value, "0339708304\nLE VAN QUANG\nVpBank");
   assert.equal(wb.getWorksheet("dntt moi ").getCell("D17").result, totalWithExcluded);
+  assert.equal(wb.getWorksheet("dntt moi ").getCell("A7").value, "Kính gửi: Giám đốc Công ty Cổ phần đầu tư CN&TM Softdreams");
   // The exported multi-row HTT is reusable, and choosing a new template does
   // not overwrite bank details already saved for the CTV.
   await page.getByLabel("Mẫu biên bản đối soát", { exact: true }).setInputFiles(path);

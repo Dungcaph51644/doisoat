@@ -28,6 +28,8 @@ import {
 } from "lucide-react";
 import ProactivePage from "./ProactivePage.jsx";
 import DeveloperCredit from "./DeveloperCredit.jsx";
+import TemplateDownloadButton from "./TemplateDownloadButton.jsx";
+import DocumentInfoFields, { useDocumentInfo } from "./DocumentInfo.jsx";
 import { useContractSelection, SelectionToolbar, SelectionHeader, SelectionCheckbox } from "./ContractSelection.jsx";
 import { reconcile, summarizeCtv, ctvInfo, paymentWarnings, SOURCE_COLUMNS } from "./lib/reconcile.js";
 import { exportFilename } from "./lib/export.js";
@@ -97,14 +99,19 @@ function UploadCard({ title, description, value, onFile, busy, kind }) {
           </>
         )}
       </div>
-      <button
-        className="button secondary small"
-        disabled={busy}
-        onClick={() => ref.current.click()}
-      >
-        {value ? <RefreshCw size={14} /> : <ArrowUpFromLine size={15} />}
-        {value ? (kind === "template" ? "Thay mẫu" : "Thay file") : "Chọn file"}
-      </button>
+      <div className="upload-actions">
+        {kind === "template" && (
+          <TemplateDownloadButton template={value} disabled={busy} label="Tải mẫu biên bản CTV" kind="ctv" />
+        )}
+        <button
+          className="button secondary small"
+          disabled={busy}
+          onClick={() => ref.current.click()}
+        >
+          {value ? <RefreshCw size={14} /> : <ArrowUpFromLine size={15} />}
+          {value ? (kind === "template" ? "Thay mẫu" : "Thay file") : "Chọn file"}
+        </button>
+      </div>
       <input
         ref={ref}
         aria-label={title}
@@ -385,6 +392,7 @@ function Help({ onClose }) {
 }
 
 export default function App() {
+  const documentInfo = useDocumentInfo();
   const [mode, setMode] = useState("ctv");
   const [source, setSource] = useState(null),
     [sourceName, setSourceName] = useState("");
@@ -525,11 +533,13 @@ export default function App() {
     setError("");
     setBusy("Đang tạo biên bản từ bản sao mẫu Excel…");
     try {
+      const info = await documentInfo.persist();
       const data = await runExcel("export", {
         template: template.bytes,
         result: selectedResult,
         payments,
         requestDate,
+        documentInfo: info,
       });
       download(data, exportFilename(result.start, result.end), XLSX);
       setToast(
@@ -611,6 +621,7 @@ export default function App() {
     !selectedResult.invalidAmounts.length &&
     !!template &&
     !!requestDate &&
+    documentInfo.ready && documentInfo.complete && !documentInfo.saving &&
     !busy;
   return (
     <div className="app-shell">
@@ -774,7 +785,7 @@ export default function App() {
               />
               <UploadCard
                 title="Mẫu biên bản đối soát"
-                description="Chọn mẫu gốc, chỉ cần tải một lần"
+                description="Tải mẫu trống có sẵn hoặc chọn mẫu của bạn"
                 value={template}
                 kind="template"
                 onFile={(f) => upload(f, "template")}
@@ -1110,7 +1121,7 @@ export default function App() {
               ) : tab === "excluded" ? (
                 <>
                 <SelectionToolbar selection={selection} rows={selection.rows} busy={!!busy} />
-                <p className="mapping-footnote">Các dòng dưới đây mặc định không chọn. Tích vào dòng cần đưa vào đối soát; lý do loại vẫn được giữ để kiểm tra.</p>
+                <p className="mapping-footnote">Các dòng dưới đây mặc định không chọn. Tích vào dòng cần đưa vào đối soát; lý do loại chỉ hiển thị trên web, không ghi vào file Excel xuất.</p>
                 <div className="table-scroll">
                   <table className="excluded-table">
                     <thead>
@@ -1289,6 +1300,7 @@ export default function App() {
                   <h3>Hoàn tất biên bản</h3>
                   <ReceiptText size={17} />
                 </div>
+                <DocumentInfoFields controller={documentInfo} kind="CTV" disabled={!!busy} />
                 <label>
                   Ngày lập đề nghị thanh toán
                   <input
@@ -1369,7 +1381,7 @@ export default function App() {
           <DeveloperCredit />
         </main>
       </div>
-      <ProactivePage active={mode === "proactive"} />
+      <ProactivePage active={mode === "proactive"} documentInfo={documentInfo} />
       {busy && mode === "ctv" && (
         <div className="busy-overlay" role="status" aria-live="polite">
           <div>

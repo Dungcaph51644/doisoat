@@ -19,6 +19,7 @@ self.onmessage = async ({ data }) => {
                 args.result,
                 args.payments,
                 args.requestDate,
+                args.documentInfo,
               )
             : task === "proactive-source"
               ? await readProactiveSource(args.bytes)
@@ -30,6 +31,7 @@ self.onmessage = async ({ data }) => {
                       args.result,
                       args.payment,
                       args.requestDate,
+                      args.documentInfo,
                     )
                   : null;
     self.postMessage(

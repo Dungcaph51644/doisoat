@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DeveloperCredit from "./DeveloperCredit.jsx";
+import TemplateDownloadButton from "./TemplateDownloadButton.jsx";
+import DocumentInfoFields from "./DocumentInfo.jsx";
 import { useContractSelection, SelectionToolbar, SelectionHeader, SelectionCheckbox } from "./ContractSelection.jsx";
 import {
   AlertTriangle,
@@ -89,14 +91,19 @@ function Upload({ title, description, value, onFile, busy, template }) {
           )}
         </span>
       </div>
-      <button
-        className="button secondary small"
-        disabled={busy}
-        onClick={() => ref.current.click()}
-      >
-        {value ? <RefreshCw size={14} /> : <ArrowUpFromLine size={14} />}
-        {value ? (template ? "Thay mẫu" : "Thay file") : "Chọn file"}
-      </button>
+      <div className="upload-actions">
+        {template && (
+          <TemplateDownloadButton template={value} disabled={busy} label="Tải mẫu biên bản chủ động" kind="proactive" />
+        )}
+        <button
+          className="button secondary small"
+          disabled={busy}
+          onClick={() => ref.current.click()}
+        >
+          {value ? <RefreshCw size={14} /> : <ArrowUpFromLine size={14} />}
+          {value ? (template ? "Thay mẫu" : "Thay file") : "Chọn file"}
+        </button>
+      </div>
       <input
         ref={ref}
         type="file"
@@ -109,7 +116,7 @@ function Upload({ title, description, value, onFile, busy, template }) {
     </div>
   );
 }
-export default function ProactivePage({ active }) {
+export default function ProactivePage({ active, documentInfo }) {
   const [source, setSource] = useState(null),
     [sourceName, setSourceName] = useState(""),
     [template, setTemplate] = useState(null);
@@ -206,6 +213,7 @@ export default function ProactivePage({ active }) {
     !!selectedResult?.included.length &&
     !selectedResult.invalidRows.length &&
     !!requestDate &&
+    documentInfo.ready && documentInfo.complete && !documentInfo.saving &&
     !busy;
   async function upload(file, kind) {
     if (busy) return;
@@ -271,11 +279,13 @@ export default function ProactivePage({ active }) {
     setError("");
     setBusy("Đang tạo biên bản khách hàng chủ động…");
     try {
+      const info = await documentInfo.persist();
       const data = await runExcel("proactive-export", {
         template: template.bytes,
         result: selectedResult,
         payment,
         requestDate,
+        documentInfo: info,
       });
       download(
         data,
@@ -402,7 +412,7 @@ export default function ProactivePage({ active }) {
             />
             <Upload
               title="Mẫu biên bản chủ động"
-              description="Hai sheet DNTT và Chi tiết - Chủ động"
+              description="Tải mẫu trống có sẵn hoặc chọn mẫu của bạn"
               value={template}
               onFile={(f) => upload(f, "template")}
               busy={!!busy}
@@ -827,6 +837,10 @@ export default function ProactivePage({ active }) {
                     Chọn mẫu chủ động để đối chiếu hợp đồng cũ với nguồn mới.
                   </p>
                 </div>
+              ) : !comparison ? (
+                <div className="empty small-empty">
+                  <p>Mẫu trống không có hợp đồng cũ để đối chiếu. Dữ liệu xuất lấy từ file thống kê doanh thu bạn tải lên.</p>
+                </div>
               ) : (
                 <>
                   <div className="mapping-note">
@@ -1021,6 +1035,7 @@ export default function ProactivePage({ active }) {
               <h3>Xuất biên bản chủ động</h3>
               <FileCheck2 size={18} />
             </div>
+            <DocumentInfoFields controller={documentInfo} kind="chủ động" disabled={!!busy} />
             <label>
               Ngày lập giấy đề nghị
               <input

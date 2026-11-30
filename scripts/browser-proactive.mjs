@@ -12,6 +12,8 @@ page.on('request', r => { if (!r.url().startsWith(base) && !/^(blob:|data:)/.tes
 try {
   await page.goto(base,{waitUntil:'domcontentloaded'});
   await page.getByText('Đang đọc thiết lập đã lưu…',{exact:true}).waitFor({state:'hidden'});
+  await page.getByLabel('Nhân viên kinh doanh CTV', {exact:true}).fill('Chu Anh Dũng');
+  await page.getByLabel('Kế toán phụ trách CTV', {exact:true}).fill('Lê Minh Hà');
   await page.locator('input[aria-label="Dữ liệu chiết khấu đại lý"]').setInputFiles('.private/fixtures/source.xlsx');
   await expect(page.locator('.details-table tbody tr')).toHaveCount(8);
   await page.locator('input[aria-label="Mẫu biên bản đối soát"]').setInputFiles('.private/fixtures/template.xlsx');

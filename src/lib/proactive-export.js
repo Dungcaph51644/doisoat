@@ -19,6 +19,7 @@ import {
 } from "./export.js";
 import { parseDate, moneyOf } from "./reconcile.js";
 import { moneyInWords, displayDate } from "./vietnamese.js";
+import { DEFAULT_REQUEST_RECIPIENT, validateDocumentInfo } from "./document-info.js";
 
 const labels = {
   index: "STT",
@@ -157,6 +158,7 @@ export async function exportProactiveWorkbook(
   result,
   payment,
   requestDate,
+  documentInfo,
 ) {
   if (!result?.included.length)
     throw new Error("Không có hợp đồng chủ động để xuất trong kỳ.");
@@ -166,6 +168,7 @@ export async function exportProactiveWorkbook(
     );
   if (!parseDate(requestDate))
     throw new Error("Ngày lập giấy đề nghị không hợp lệ.");
+  const info = documentInfo === undefined ? null : validateDocumentInfo(documentInfo);
   const {
     wb,
     detail,
@@ -183,6 +186,19 @@ export async function exportProactiveWorkbook(
       ...options,
       ...(kind ? { style: styles(doc, ref, kind) } : {}),
     });
+  put(rd, "A5", DEFAULT_REQUEST_RECIPIENT);
+  if (info) {
+    put(dd, "B1", `NVKD: ${info.staffName}`, "text");
+    put(rd, "A2", `Bộ phận: ${info.department}`);
+    put(rd, "B6", info.staffName, "text");
+    put(rd, "B7", info.department, "text");
+    put(rd, "D27", info.staffName, "text", { formula: "B6", cached: info.staffName });
+    put(rd, "C27", info.salesManagerName, "text");
+    put(rd, "A27", info.directorName, "text");
+    put(rd, "A40", info.accountantName, "text");
+    put(rd, "C40", info.chiefAccountantName, "text");
+    put(rd, "D40", info.paymentAccountantName, "text");
+  }
   const originalMerges = all(dd, "mergeCell").map((n) => n.getAttribute("ref"));
   const resized = resizeBody(dd, start, total, result.included.length),
     end = resized.newTotal - 1;
@@ -252,7 +268,7 @@ export async function exportProactiveWorkbook(
     .map(shift);
   if (end > start) merges.push(`${cols.account}${start}:${cols.account}${end}`);
   updateMerges(dd, merges);
-  // Keep the original title and staff attribution. Period is explicit in the request and filename.
+  // Keep the original title. Staff comes from the confirmed document profile when provided.
   const oldPrint = all(wb.book, "definedName").find(
     (n) =>
       n.getAttribute("name") === "_xlnm.Print_Area" &&

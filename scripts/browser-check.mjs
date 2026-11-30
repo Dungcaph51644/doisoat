@@ -26,6 +26,8 @@ try {
   console.log("Opening production build", base);
   await page.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
   console.log("Page loaded");
+  await page.getByLabel("Nhân viên kinh doanh CTV", { exact: true }).fill("Chu Anh Dũng");
+  await page.getByLabel("Kế toán phụ trách CTV", { exact: true }).fill("Lê Minh Hà");
   await page
     .getByText("Đang đọc thiết lập đã lưu…", { exact: true })
     .waitFor({ state: "hidden" });

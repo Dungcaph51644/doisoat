@@ -16,6 +16,7 @@ import {
 import { parseDate } from "./reconcile.js";
 import { moneyInWords, displayDate } from "./vietnamese.js";
 import { readTemplatePayments } from "./template-payments.js";
+import { DEFAULT_REQUEST_RECIPIENT, validateDocumentInfo } from "./document-info.js";
 
 const targetLabels = {
   index: "STT",
@@ -317,7 +318,7 @@ export function updateNames(wb, sheet, oldTotal, delta, printArea, filter) {
   if (filter) set("_xlnm._FilterDatabase", filter);
 }
 
-export async function exportWorkbook(template, result, payments, requestDate) {
+export async function exportWorkbook(template, result, payments, requestDate, documentInfo) {
   if (!result.included.length)
     throw new Error("Không có hợp đồng để xuất trong kỳ này.");
   if (result.invalidAmounts.length)
@@ -326,6 +327,7 @@ export async function exportWorkbook(template, result, payments, requestDate) {
     );
   if (!parseDate(requestDate))
     throw new Error("Ngày lập giấy đề nghị thanh toán không hợp lệ.");
+  const info = documentInfo === undefined ? null : validateDocumentInfo(documentInfo);
   const c = await templateContext(template);
   const { wb, sd, pd, rd, columns: cols } = c;
   const style = styleManager(wb);
@@ -334,6 +336,23 @@ export async function exportWorkbook(template, result, payments, requestDate) {
       ...options,
       ...(kind ? { style: style(doc, ref, kind) } : {}),
     });
+  put(rd, "A7", DEFAULT_REQUEST_RECIPIENT);
+  if (info) {
+    put(sd, "C2", info.staffName, "text");
+    put(rd, "A2", `Bộ phận: ${info.department}`);
+    put(rd, "B8", info.staffName, "text");
+    put(rd, "B9", info.department, "text");
+    put(rd, "D28", info.staffName, "text", { formula: "B8", cached: info.staffName });
+    put(rd, "C28", info.salesManagerName, "text");
+    put(rd, "A28", info.directorName, "text");
+    // The accountant signs across the same two columns as the role caption.
+    // Some templates leave these cells unmerged and unformatted while blank.
+    updateMerges(rd, [...mergesOf(rd).filter((ref) => !["A40", "B40", "A40:B40"].includes(ref)), "A40:B40"]);
+    put(rd, "B40", "");
+    setCell(rd, "A40", info.accountantName, { style: style(rd, "C40", "text") });
+    put(rd, "C40", info.chiefAccountantName, "text");
+    put(rd, "D40", info.paymentAccountantName, "text");
+  }
   const start = c.header + 1;
   const end = start + result.included.length - 1;
   const revenues = result.included.map((r) =>
@@ -377,8 +396,6 @@ export async function exportWorkbook(template, result, payments, requestDate) {
           });
       } else if (key === "paidAt")
         put(sd, ref, r.paidAt ? dateSerial(r.paidAt, wb.date1904) : r.rawDate || "", r.paidAt ? "date" : "text");
-      else if (key === "note" && r.reasons?.length)
-        put(sd, ref, `Chọn thủ công: ${r.reasons.join("; ")}`, "text");
       else if (key === "payment")
         put(sd, ref, r.amount, "money", {
           formula: `${cols.amount}${rn}`,

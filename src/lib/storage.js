@@ -26,7 +26,6 @@ export async function saveSetting(key, value) {
   const db = await open();
   return new Promise((resolve, reject) => {
     const tx = db.transaction("settings", "readwrite");
-    tx.objectStore("settings").put(value, key);
     tx.oncomplete = () => {
       db.close();
       resolve();
@@ -39,6 +38,22 @@ export async function saveSetting(key, value) {
         ),
       );
     };
+    try { tx.objectStore("settings").put(value, key); }
+    catch {
+      db.close(); reject(new Error("Không lưu được dữ liệu. Bộ nhớ trình duyệt có thể đã đầy hoặc bị chặn."));
+    }
+  });
+}
+export async function deleteSetting(key) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("settings", "readwrite");
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = tx.onabort = () => {
+      db.close(); reject(new Error("Không xóa được bản nháp trên trình duyệt."));
+    };
+    try { tx.objectStore("settings").delete(key); }
+    catch { db.close(); reject(new Error("Không xóa được bản nháp trên trình duyệt.")); }
   });
 }
 export function download(data, filename, type) {

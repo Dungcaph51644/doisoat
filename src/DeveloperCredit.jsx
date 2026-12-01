@@ -1,43 +1,14 @@
 import { useState } from "react";
-import { Pause, Play, Sparkles } from "lucide-react";
+import { ArrowUpRight, Sparkles } from "lucide-react";
 
 export default function DeveloperCredit() {
-  const [paused, setPaused] = useState(false);
+  const [replay, setReplay] = useState(0);
   return (
-    <section
-      className={`developer-credit${paused ? " is-paused" : ""}`}
-      aria-label="Phát triển bởi Dũng CA"
-    >
-      <div className="credit-ambient" aria-hidden="true">
-        <span /><span /><span /><span />
-      </div>
-      <div className="credit-monogram" aria-hidden="true">
-        <span className="credit-orbit" />
-        <span className="credit-orbit credit-orbit-inner" />
-        <span className="credit-initials">CA</span>
-        <Sparkles className="credit-sparkle" size={16} />
-      </div>
-      <div className="credit-copy">
-        <span className="credit-label">Powered by</span>
-        <strong className="credit-name" aria-label="Dũng CA">
-          {Array.from("Dũng CA").map((letter, index) => (
-            <span key={index} aria-hidden="true" style={{ "--letter": index }}>
-              {letter === " " ? "\u00a0" : letter}
-            </span>
-          ))}
-        </strong>
-        <span className="credit-underline" aria-hidden="true" />
-      </div>
-      <button
-        type="button"
-        className="credit-motion-toggle"
-        aria-label={paused ? "Bật hiệu ứng Dũng CA" : "Tạm dừng hiệu ứng Dũng CA"}
-        title={paused ? "Bật hiệu ứng" : "Tạm dừng hiệu ứng"}
-        aria-pressed={paused}
-        onClick={() => setPaused((value) => !value)}
-      >
-        {paused ? <Play size={15} /> : <Pause size={15} />}
-      </button>
-    </section>
+    <footer className="developer-credit" aria-label="Phát triển bởi Dũng CA">
+      <div className="credit-monogram" aria-hidden="true"><span className="credit-initials">CA</span><Sparkles className="credit-sparkle" size={13} /></div>
+      <div className="credit-copy"><span className="credit-label">Phát triển bởi</span><strong className="credit-name" key={replay}>Dũng <span>CA</span></strong></div>
+      <button type="button" className="credit-replay" aria-label="Hiệu ứng Dũng CA" title="Hiệu ứng Dũng CA" onClick={() => setReplay((value) => value + 1)}><ArrowUpRight size={18} aria-hidden="true" /></button>
+      <span className="credit-caption">Chỉn chu từng kỳ đối soát</span>
+    </footer>
   );
 }

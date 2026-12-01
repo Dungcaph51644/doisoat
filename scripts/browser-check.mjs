@@ -170,6 +170,7 @@ try {
   );
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: ".private/desktop.png", fullPage: true });
+  await page.locator('.main-shell:not([hidden]) .draft-status strong').filter({ hasText: 'Đã lưu bản nháp' }).waitFor();
   await page.reload();
   await page
     .getByText("Đang đọc thiết lập đã lưu…", { exact: true })

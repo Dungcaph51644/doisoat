@@ -67,6 +67,7 @@ try {
   await page.getByRole('button',{name:'Thông tin thanh toán',exact:true}).click();
   assert.equal(await page.locator('.payment-person').first().getByLabel('Số tài khoản',{exact:true}).inputValue(),'');
   await page.getByRole('button',{name:'Đóng thông tin thanh toán',exact:true}).click();
+  await expect(page.locator('.main-shell:not([hidden]) .draft-status strong')).toContainText('Đã lưu bản nháp');
   await page.reload();
   await page.getByText('Đang đọc thiết lập đã lưu…',{exact:true}).waitFor({state:'hidden'});
   await page.getByRole('button',{name:'Khách hàng chủ động',exact:true}).click();

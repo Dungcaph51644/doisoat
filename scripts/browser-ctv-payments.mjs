@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import ExcelJS from "exceljs";
-import { readSource, reconcile } from "../src/lib/reconcile.js";
+import { readSource, reconcile, ctvInfo } from "../src/lib/reconcile.js";
 
 const base = process.argv[2] || "http://127.0.0.1:5176/";
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--no-proxy-server"] });
@@ -47,6 +47,14 @@ try {
   await page.getByRole("button", { name: "Đóng thông tin thanh toán", exact: true }).click();
   await page.getByRole("tab", { name: "Bị loại 2", exact: true }).click();
   const excluded = ctv.locator(".excluded-table tbody tr");
+  await expect(ctv.getByRole("columnheader", { name: "Nguồn / Đại lý, CTV", exact: true })).toBeVisible();
+  for (const [index, record] of original.excluded.entries()) {
+    const origin = ctvInfo(record.ctv), sourceCell = excluded.nth(index).locator("td").nth(2);
+    await expect(sourceCell).toContainText(record.ctv ? origin.name : "Chưa có tên nguồn");
+    if (origin.phone) await expect(sourceCell).toContainText(origin.phone);
+    for (const reason of record.reasons) await expect(excluded.nth(index)).toContainText(reason);
+  }
+  await page.screenshot({ path: ".private/ctv-excluded-source.png", fullPage: true });
   await expect(excluded.getByRole("checkbox")).toHaveCount(2);
   for (const checkbox of await excluded.getByRole("checkbox").all()) await expect(checkbox).not.toBeChecked();
   await excluded.first().getByRole("checkbox").check();
@@ -83,6 +91,7 @@ try {
   await page.getByLabel("Mẫu biên bản đối soát", { exact: true }).setInputFiles(path);
   await busyDone("Đang kiểm tra cấu trúc và lưu mẫu…");
   await expect(ctv.locator(".selection-toolbar strong")).toHaveText("Đã chọn 10/10 hợp đồng để xuất");
+  await expect(ctv.locator(".draft-status strong")).toContainText("Đã lưu bản nháp");
   await page.reload();
   await busyDone("Đang đọc thiết lập đã lưu…");
   await page.getByLabel("Dữ liệu chiết khấu đại lý", { exact: true }).setInputFiles(".private/fixtures/source.xlsx");

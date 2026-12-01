@@ -1,21 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine,
-  ArrowUpFromLine,
   FileSpreadsheet,
   ShieldCheck,
   LayoutDashboard,
   WalletCards,
   CircleHelp,
   ChevronRight,
-  Check,
   CheckCircle2,
   AlertTriangle,
   CalendarDays,
   Search,
   X,
-  LoaderCircle,
-  RefreshCw,
   FolderOpen,
   FileCheck2,
   Users,
@@ -28,8 +24,12 @@ import {
 } from "lucide-react";
 import ProactivePage from "./ProactivePage.jsx";
 import DeveloperCredit from "./DeveloperCredit.jsx";
-import TemplateDownloadButton from "./TemplateDownloadButton.jsx";
+import { UploadCard, Metric as Stat, Workflow, ProcessingState, GroupSummary, ExportDock } from "./WorkspaceUI.jsx";
 import DocumentInfoFields, { useDocumentInfo } from "./DocumentInfo.jsx";
+import DraftStatus, { useAutoSave } from "./AutoSave.jsx";
+import ExcludedFilters, { ExcludedPagination } from "./ExcludedFilters.jsx";
+import { readReconciliationDraft, draftScope } from "./lib/drafts.js";
+import { EMPTY_EXCLUDED_FILTERS, filterExcluded } from "./lib/excluded-filters.js";
 import { useContractSelection, SelectionToolbar, SelectionHeader, SelectionCheckbox } from "./ContractSelection.jsx";
 import { reconcile, summarizeCtv, ctvInfo, paymentWarnings, SOURCE_COLUMNS } from "./lib/reconcile.js";
 import { exportFilename } from "./lib/export.js";
@@ -53,90 +53,6 @@ function defaultPeriod() {
     start: localDate(new Date(end.getFullYear(), end.getMonth() - 1, 21)),
     end: localDate(end),
   };
-}
-function UploadCard({ title, description, value, onFile, busy, kind }) {
-  const ref = useRef();
-  const [over, setOver] = useState(false);
-  function choose(file) {
-    if (file) onFile(file);
-    if (ref.current) ref.current.value = "";
-  }
-  return (
-    <div
-      className={`upload-card ${value ? "loaded" : ""} ${over ? "dragover" : ""}`}
-      onDragOver={(e) => {
-        e.preventDefault();
-        if (!busy) setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setOver(false);
-        if (!busy) choose(e.dataTransfer.files[0]);
-      }}
-    >
-      <div className={`file-icon ${kind}`}>
-        <FileSpreadsheet size={23} />
-      </div>
-      <div className="upload-copy">
-        <h3>{title}</h3>
-        {value ? (
-          <>
-            <p className="filename" title={value.name}>
-              {value.name}
-            </p>
-            <span className="subtle">
-              <Check size={13} />{" "}
-              {kind === "template"
-                ? "Đã lưu mẫu trên trình duyệt"
-                : `${value.count} dòng dữ liệu đã đọc`}
-            </span>
-          </>
-        ) : (
-          <>
-            <p>{description}</p>
-            <span className="subtle">Kéo thả file .xlsx · Tối đa 25 MB</span>
-          </>
-        )}
-      </div>
-      <div className="upload-actions">
-        {kind === "template" && (
-          <TemplateDownloadButton template={value} disabled={busy} label="Tải mẫu biên bản CTV" kind="ctv" />
-        )}
-        <button
-          className="button secondary small"
-          disabled={busy}
-          onClick={() => ref.current.click()}
-        >
-          {value ? <RefreshCw size={14} /> : <ArrowUpFromLine size={15} />}
-          {value ? (kind === "template" ? "Thay mẫu" : "Thay file") : "Chọn file"}
-        </button>
-      </div>
-      <input
-        ref={ref}
-        aria-label={title}
-        type="file"
-        accept=".xlsx"
-        hidden
-        disabled={busy}
-        onChange={(e) => choose(e.target.files[0])}
-      />
-    </div>
-  );
-}
-function Stat({ icon: Icon, title, value, unit, primary }) {
-  return (
-    <div className={`stat ${primary ? "stat-primary" : ""}`}>
-      <div className="stat-top">
-        <span>{title}</span>
-        <Icon size={18} />
-      </div>
-      <div className="stat-value">
-        {value}
-        <span>{unit}</span>
-      </div>
-    </div>
-  );
 }
 function EmptyState() {
   return (
@@ -196,10 +112,39 @@ function TemplatePaymentPicker({ group, candidates, onChoose, busy }) {
   );
 }
 
+function useAnimatedDialog(onClose) {
+  const ref = useRef(), timer = useRef();
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    const dialog = ref.current;
+    const previousFocus = document.activeElement;
+    dialog.showModal();
+    return () => {
+      clearTimeout(timer.current);
+      if (dialog.open) dialog.close();
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
+  }, []);
+  const close = () => {
+    if (closing) return;
+    setClosing(true);
+    timer.current = setTimeout(onClose, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
+  };
+  const onKeyDown = (event) => {
+    if (event.key !== "Tab") return;
+    const controls = [...ref.current.querySelectorAll('button:not(:disabled), input:not(:disabled):not([hidden]), select:not(:disabled), summary, a[href], [tabindex="0"]')]
+      .filter((element) => element.getClientRects().length > 0);
+    const first = controls[0], last = controls.at(-1);
+    if (!first) { event.preventDefault(); ref.current.focus(); }
+    else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  };
+  return { ref, close, closing, onKeyDown, onCancel: (event) => { event.preventDefault(); close(); } };
+}
 function PaymentEditor({ groups, payments, templatePayments, onSave, onClose, busy }) {
   const [draft, setDraft] = useState(payments);
   const [message, setMessage] = useState("");
-  const dialog = useRef();
+  const modal = useAnimatedDialog(onClose);
   const allGroups = [
     ...groups,
     ...Object.entries(payments)
@@ -211,13 +156,6 @@ function PaymentEditor({ groups, payments, templatePayments, onSave, onClose, bu
         total: null,
       })),
   ];
-  useEffect(() => {
-    const d = dialog.current;
-    d.showModal();
-    return () => {
-      if (d.open) d.close();
-    };
-  }, []);
   function update(g, field, value) {
     setMessage("Có thay đổi chưa lưu");
     setDraft((prev) => ({
@@ -226,16 +164,16 @@ function PaymentEditor({ groups, payments, templatePayments, onSave, onClose, bu
     }));
   }
   return (
-    <dialog ref={dialog} className="modal" onCancel={onClose}>
+    <dialog ref={modal.ref} className={`modal${modal.closing ? " closing" : ""}`} onCancel={modal.onCancel} onKeyDown={modal.onKeyDown} aria-labelledby="payment-title">
       <div className="modal-top">
         <div>
           <div className="eyebrow">DANH BẠ CTV</div>
-          <h2>Thông tin thanh toán</h2>
+          <h2 id="payment-title">Thông tin thanh toán</h2>
           <p>Chọn tài khoản có sẵn trong mẫu hoặc nhập mới, rồi lưu dùng lại cho kỳ sau.</p>
         </div>
         <button
           className="icon-button"
-          onClick={onClose}
+          onClick={modal.close}
           aria-label="Đóng thông tin thanh toán"
         >
           <X size={21} />
@@ -329,17 +267,14 @@ function PaymentEditor({ groups, payments, templatePayments, onSave, onClose, bu
   );
 }
 function Help({ onClose }) {
-  const ref = useRef();
-  useEffect(() => {
-    ref.current.showModal();
-  }, []);
+  const modal = useAnimatedDialog(onClose);
   return (
-    <dialog className="modal help-modal" ref={ref} onCancel={onClose}>
+    <dialog className={`modal help-modal${modal.closing ? " closing" : ""}`} ref={modal.ref} onCancel={modal.onCancel} onKeyDown={modal.onKeyDown} aria-labelledby="help-title">
       <div className="modal-top">
-        <h2>Hướng dẫn đối soát</h2>
+        <h2 id="help-title">Hướng dẫn đối soát</h2>
         <button
           className="icon-button"
-          onClick={onClose}
+          onClick={modal.close}
           aria-label="Đóng hướng dẫn"
         >
           <X size={20} />
@@ -375,15 +310,14 @@ function Help({ onClose }) {
       <div className="help-note">
         <ShieldCheck size={19} />
         <p>
-          File nguồn không được tải lên máy chủ và không được lưu sau khi đóng
-          trang. Mẫu và tài khoản lưu riêng theo trình duyệt, thiết bị và địa
-          chỉ website. Hãy dùng “Sao lưu tài khoản” trước khi chuyển máy hoặc
-          xóa dữ liệu trình duyệt.
+          File được xử lý trên thiết bị. Bản nháp tự lưu file nguồn, mẫu và lựa
+          chọn trên trình duyệt này để tiếp tục kỳ đối soát. Hãy dùng “Sao lưu
+          tài khoản” trước khi chuyển máy hoặc xóa dữ liệu trình duyệt.
         </p>
       </div>
       <div className="modal-bottom">
         <span>Không cần API hay tài khoản AI.</span>
-        <button className="button primary" onClick={onClose}>
+        <button className="button primary" onClick={modal.close}>
           Đã hiểu
         </button>
       </div>
@@ -409,23 +343,47 @@ export default function App() {
   const [paymentOpen, setPaymentOpen] = useState(false),
     [helpOpen, setHelpOpen] = useState(false);
   const restoreRef = useRef();
+  const [sourceFile, setSourceFile] = useState(null);
+  const [draftReady, setDraftReady] = useState(false), [restoredDraft, setRestoredDraft] = useState(false);
+  const [choices, setChoices] = useState({});
+  const [excludedFilters, setExcludedFilters] = useState(EMPTY_EXCLUDED_FILTERS);
+  const [excludedPage, setExcludedPage] = useState(1);
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        const [saved, banks] = await Promise.all([
+        const [saved, banks, draftRecord, workspace] = await Promise.all([
           readSetting("template"),
           readSetting("payments"),
+          readSetting("ctv-draft"),
+          readSetting("workspace-view"),
         ]);
+        if (!alive) return;
         if (banks && alive) setPayments(banks);
-        if (saved) {
-          const info = await runExcel("template", { bytes: saved.bytes });
-          if (alive) setTemplate({ ...saved, info });
+        if (alive && ["ctv", "proactive"].includes(workspace?.data?.mode)) setMode(workspace.data.mode);
+        let draft;
+        try { draft = readReconciliationDraft(draftRecord, "ctv"); }
+        catch (e) { if (alive) setError(e.message); }
+        const selectedTemplate = draft ? draft.template : saved;
+        if (selectedTemplate) {
+          const info = await runExcel("template", { bytes: selectedTemplate.bytes });
+          if (alive) setTemplate({ ...selectedTemplate, info });
+        }
+        if (draft) {
+          const parsed = await runExcel("source", { bytes: draft.sourceFile.bytes });
+          if (alive) {
+            setSource(parsed); setSourceFile(draft.sourceFile); setSourceName(draft.sourceFile.name);
+            setPeriod(draft.period); setRequestDate(draft.requestDate); setChoices(draft.choices);
+            if (["details", "excluded", "warnings", "mapping"].includes(draft.view.tab)) setTab(draft.view.tab);
+            setSearch(String(draft.view.search || ""));
+            setExcludedFilters({ ...EMPTY_EXCLUDED_FILTERS, ...draft.view.excludedFilters });
+            setRestoredDraft(true);
+          }
         }
       } catch (e) {
         if (alive) setError(e.message);
       } finally {
-        if (alive) setBusy("");
+        if (alive) { setBusy(""); setDraftReady(true); }
       }
     })();
     return () => {
@@ -446,8 +404,33 @@ export default function App() {
     }
   }, [source, period]);
   const { result, periodError } = computed;
-  const selection = useContractSelection(result, summarizeCtv, true);
+  const selection = useContractSelection(result, summarizeCtv, true, {
+    choices, onChange: setChoices, scope: draftScope(period),
+  });
   const selectedResult = selection.result;
+  const draftValue = useMemo(() => sourceFile ? {
+    kind: "ctv", sourceFile, template: template ? { bytes: template.bytes, name: template.name, savedAt: template.savedAt } : null,
+    period, requestDate, choices: selection.snapshot,
+    view: { tab, search, excludedFilters },
+  } : null, [sourceFile, template, period, requestDate, selection.snapshot, tab, search, excludedFilters]);
+  const draft = useAutoSave("ctv-draft", draftValue, draftReady && !!sourceFile);
+  const workspaceValue = useMemo(() => ({ mode }), [mode]);
+  const workspaceDraft = useAutoSave("workspace-view", workspaceValue, draftReady);
+  const excludedRows = useMemo(() => filterExcluded(result?.excluded || [], excludedFilters, "CTV"), [result, excludedFilters]);
+  const excludedVisible = excludedRows.slice((excludedPage - 1) * 20, excludedPage * 20);
+  useEffect(() => { setExcludedPage(1); }, [excludedFilters, source, period]);
+  async function newSession() {
+    setBusy("Đang bắt đầu phiên đối soát mới…");
+    try {
+      await workspaceDraft.flush();
+      await draft.clear();
+      setSource(null); setSourceFile(null); setSourceName(""); setChoices({});
+      setPeriod(defaultPeriod()); setRequestDate(localDate(new Date()));
+      setTab("details"); setSearch(""); setExcludedFilters(EMPTY_EXCLUDED_FILTERS);
+      setRestoredDraft(false); setError("");
+    } catch (e) { setError(e.message); }
+    finally { setBusy(""); }
+  }
   const review = useMemo(() => {
     if (!result) return null;
     const chosen = new Set(selectedResult?.included || []);
@@ -505,6 +488,8 @@ export default function App() {
         const parsed = await runExcel("source", { bytes });
         setSource(parsed);
         setSourceName(file.name);
+        setSourceFile({ bytes, name: file.name }); setChoices({}); setRestoredDraft(false);
+        setExcludedFilters(EMPTY_EXCLUDED_FILTERS); setSearch("");
         setTab("details");
         setToast(
           `Đã đọc ${parsed.records.length} hợp đồng từ sheet “${parsed.sheet}”.`,
@@ -623,21 +608,33 @@ export default function App() {
     !!requestDate &&
     documentInfo.ready && documentInfo.complete && !documentInfo.saving &&
     !busy;
+  const exportHint = busy ? "Đang xử lý, vui lòng chờ…" : !source ? "Tải dữ liệu đại lý để bắt đầu" : periodError ? "Kiểm tra lại kỳ đối soát" :
+    !selection.count ? "Tích chọn hợp đồng cần xuất" : selectedResult?.invalidAmounts.length ? "Kiểm tra số tiền của hợp đồng đã chọn" :
+    !template ? "Chọn mẫu biên bản để xuất" : !documentInfo.complete ? "Điền người lập và kế toán phụ trách" :
+    !requestDate ? "Chọn ngày lập đề nghị thanh toán" : "Đã sẵn sàng xuất biên bản theo mẫu";
+  function goToStep(step) {
+    const target = document.getElementById({ files: "ctv-setup", period: "ctv-period", review: "ctv-review", export: "ctv-export" }[step]);
+    target?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    const control = step === "review" ? document.querySelector('#ctv-main [role="tab"][aria-selected="true"]') : target?.querySelector("input:not([hidden]), button:not(:disabled)");
+    control?.focus({ preventScroll: true });
+  }
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <a className="skip-link" href={mode === "ctv" ? "#ctv-main" : "#proactive-main"}>Đến nội dung chính</a>
+      <aside className="sidebar" aria-label="Không gian làm việc">
         <a className="brand" href="/" onClick={(e) => e.preventDefault()}>
           <div className="brand-icon">
             <ReceiptText size={25} />
           </div>
           <div>
-            đối soát<span>QUẢN LÝ ĐỐI SOÁT</span>
+            đối soát<span>QUẢN TRỊ TÀI CHÍNH</span>
           </div>
         </a>
         <div className="nav-label">KHÔNG GIAN LÀM VIỆC</div>
-        <nav>
+        <nav aria-label="Điều hướng chính">
           <button
             className={`nav-item ${mode === "ctv" ? "active" : ""}`}
+            aria-current={mode === "ctv" ? "page" : undefined}
             onClick={() => {
               setMode("ctv");
               setPaymentOpen(false);
@@ -650,6 +647,7 @@ export default function App() {
           </button>
           <button
             className={`nav-item proactive-nav ${mode === "proactive" ? "active" : ""}`}
+            aria-current={mode === "proactive" ? "page" : undefined}
             onClick={() => {
               setMode("proactive");
               setPaymentOpen(false);
@@ -667,7 +665,7 @@ export default function App() {
                 ? setPaymentOpen(true)
                 : document
                     .getElementById("proactive-payment")
-                    ?.scrollIntoView({ behavior: "smooth" })
+                    ?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
             }
           >
             <WalletCards size={18} />
@@ -680,7 +678,7 @@ export default function App() {
               else {
                 const rules = document.getElementById("proactive-rules");
                 rules?.setAttribute("open", "");
-                rules?.scrollIntoView({ behavior: "smooth" });
+                rules?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
               }
             }}
           >
@@ -698,7 +696,7 @@ export default function App() {
             </p>
           </div>
           <span className="app-version">
-            ĐỐI SOÁT CTV <span>v1.0</span>
+            KHÔNG GIAN ĐỐI SOÁT <span>v2.0</span>
           </span>
         </div>
       </aside>
@@ -714,7 +712,7 @@ export default function App() {
             Xử lý trên thiết bị
           </span>
         </header>
-        <main>
+        <main id="ctv-main" tabIndex={-1}>
           <div className="page-header">
             <div>
               <div className="eyebrow">ĐỐI SOÁT HÀNG THÁNG</div>
@@ -733,6 +731,9 @@ export default function App() {
               Xuất biên bản Excel
             </button>
           </div>
+          <Workflow source={source} template={template} result={result} canExport={canExport} busy={!!busy} onStep={goToStep} />
+          {sourceFile && <DraftStatus draft={draft} profile={documentInfo.draft} workspace={workspaceDraft} restored={restoredDraft}
+            kind="CTV" busy={!!busy} onNew={newSession} />}
           {error && (
             <div className="notice error" role="alert">
               <AlertTriangle size={19} />
@@ -762,7 +763,7 @@ export default function App() {
               </button>
             </div>
           )}
-          <section className="panel setup-panel">
+          <section className="panel setup-panel" id="ctv-setup">
             <div className="section-heading">
               <div>
                 <span className="section-number">01</span>
@@ -792,7 +793,7 @@ export default function App() {
                 busy={!!busy}
               />
             </div>
-            <div className="period-bar">
+            <div className="period-bar" id="ctv-period">
               <div className="period-title">
                 <CalendarDays size={18} />
                 <div>
@@ -836,7 +837,7 @@ export default function App() {
               </p>
             )}
           </section>
-          <div className="results-heading">
+          <div className="results-heading" id="ctv-review">
             <div>
               <span className="section-number">02</span>
               <h2>Kiểm tra & đối chiếu</h2>
@@ -928,7 +929,7 @@ export default function App() {
           )}
           {manualCount > 0 && <div className="notice proactive-info">
             <Info size={18} />
-            <p>Đang đưa thêm <strong>{manualCount} hợp đồng từ mục Bị loại</strong> vào đối soát theo lựa chọn của bạn. Lý do được giữ trong cột Ghi chú của Excel.</p>
+            <p>Đang đưa thêm <strong>{manualCount} hợp đồng từ mục Bị loại</strong> vào đối soát theo lựa chọn của bạn. Lý do chỉ hiển thị trên web, không ghi vào Excel.</p>
           </div>}
           <div className="review-layout">
             <section className="panel data-panel">
@@ -937,6 +938,14 @@ export default function App() {
                   className="tabs"
                   role="tablist"
                   aria-label="Dữ liệu đối soát"
+                  onKeyDown={(event) => {
+                    const keys = ["details", "excluded", "warnings", "mapping"];
+                    const current = keys.indexOf(tab);
+                    const next = event.key === "ArrowRight" ? (current + 1) % keys.length : event.key === "ArrowLeft" ? (current + keys.length - 1) % keys.length : event.key === "Home" ? 0 : event.key === "End" ? keys.length - 1 : -1;
+                    if (next < 0) return;
+                    event.preventDefault(); setTab(keys[next]);
+                    document.getElementById(`ctv-tab-${keys[next]}`)?.focus();
+                  }}
                 >
                   {[
                     ["details", "Chi tiết hợp đồng", review?.included.length],
@@ -947,6 +956,9 @@ export default function App() {
                     <button
                       key={key}
                       role="tab"
+                      id={`ctv-tab-${key}`}
+                      aria-controls="ctv-data-panel"
+                      tabIndex={tab === key ? 0 : -1}
                       aria-selected={tab === key}
                       className={tab === key ? "selected" : ""}
                       onClick={() => setTab(key)}
@@ -965,6 +977,8 @@ export default function App() {
                   ))}
                 </div>
               </div>
+              {result && ["details", "excluded"].includes(tab) && <p className="table-scroll-hint"><span aria-hidden="true">↔</span> Cuộn ngang để xem đầy đủ hợp đồng và số tiền.</p>}
+              <div key={tab} className="tab-content" role="tabpanel" id="ctv-data-panel" aria-labelledby={`ctv-tab-${tab}`} tabIndex={0}>
               {!result ? (
                 <EmptyState />
               ) : tab === "details" ? (
@@ -985,7 +999,7 @@ export default function App() {
                     </label>
                   </div>
                   <SelectionToolbar selection={selection} rows={selection.rows} busy={!!busy} />
-                  <div className="table-scroll">
+                  <div className="table-scroll" role="region" aria-label="Bảng hợp đồng CTV" tabIndex={0}>
                     <table className="details-table">
                       <thead>
                         <tr>
@@ -1121,20 +1135,25 @@ export default function App() {
               ) : tab === "excluded" ? (
                 <>
                 <SelectionToolbar selection={selection} rows={selection.rows} busy={!!busy} />
+                <ExcludedFilters rows={result.excluded} filters={excludedFilters} onChange={setExcludedFilters}
+                  count={excludedRows.length} kind="CTV" busy={!!busy} />
                 <p className="mapping-footnote">Các dòng dưới đây mặc định không chọn. Tích vào dòng cần đưa vào đối soát; lý do loại chỉ hiển thị trên web, không ghi vào file Excel xuất.</p>
-                <div className="table-scroll">
+                <div className="table-scroll" role="region" aria-label="Bảng hợp đồng bị loại CTV" tabIndex={0}>
                   <table className="excluded-table">
                     <thead>
                       <tr>
-                        <SelectionHeader selection={selection} rows={result.excluded} busy={!!busy} />
+                        <SelectionHeader selection={selection} rows={excludedRows} busy={!!busy} />
                         <th>Dòng nguồn</th>
+                        <th>Nguồn / Đại lý, CTV</th>
                         <th>Khách hàng / Hợp đồng</th>
                         <th>Hoa hồng</th>
                         <th>Lý do loại</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {result.excluded.map((r) => (
+                      {excludedVisible.map((r) => {
+                        const origin = ctvInfo(r.ctv);
+                        return (
                         <tr key={r.sourceRow} data-selected={selection.isSelected(r)}>
                           <td className="selection-col">
                             <SelectionCheckbox aria-label={`Chọn hợp đồng bị loại ${r.contract || "chưa có số"}, dòng ${r.sourceRow}`}
@@ -1142,6 +1161,10 @@ export default function App() {
                               onChange={(event) => selection.choose([r], event.target.checked)} />
                           </td>
                           <td>{r.sourceRow}</td>
+                          <td>
+                            <span className="customer-name">{r.ctv ? origin.name : "Chưa có tên nguồn"}</span>
+                            {origin.phone && <span className="cell-secondary">{origin.phone}</span>}
+                          </td>
                           <td>
                             {selection.isSelected(r) && <strong className="manual-selection-label">Đã chọn vào đối soát</strong>}
                             <span className="customer-name">{r.customer}</span>
@@ -1156,17 +1179,19 @@ export default function App() {
                             ))}
                           </td>
                         </tr>
-                      ))}
-                      {!result.excluded.length && (
+                        );
+                      })}
+                      {!excludedRows.length && (
                         <tr>
-                            <td colSpan="5" className="no-results">
-                            Không có dòng bị loại.
+                            <td colSpan="6" className="no-results">
+                            {result.excluded.length ? "Không có dòng phù hợp bộ lọc." : "Không có dòng bị loại."}
                           </td>
                         </tr>
                       )}
                     </tbody>
                   </table>
                 </div>
+                <ExcludedPagination page={excludedPage} onPage={setExcludedPage} count={excludedRows.length} kind="CTV" />
                 </>
               ) : tab === "warnings" ? (
                 <div className="warnings-list">
@@ -1265,6 +1290,7 @@ export default function App() {
                   </p>
                 </div>
               )}
+              </div>
             </section>
             <aside className="summary-aside">
               <section className="panel ctv-summary">
@@ -1274,18 +1300,7 @@ export default function App() {
                 </div>
                 {selectedResult?.groups.length ? (
                   selectedResult.groups.map((g, i) => (
-                    <div className="group-summary" key={g.key}>
-                      <span className={`mini-avatar tone-${i % 3}`}>
-                        {g.name.split(" ").slice(-1)[0].slice(0, 1)}
-                      </span>
-                      <div>
-                        <strong>{g.name}</strong>
-                        <span>{g.records.length} hợp đồng</span>
-                        <b>
-                          {formatMoney(g.total)} <small>đ</small>
-                        </b>
-                      </div>
-                    </div>
+                    <GroupSummary group={g} index={i} key={g.key} />
                   ))
                 ) : (
                   <p className="aside-empty">Chưa chọn hợp đồng để xuất.</p>
@@ -1295,7 +1310,7 @@ export default function App() {
                   <strong>{selectedResult ? formatMoney(selectedResult.total) : "—"} đ</strong>
                 </div>
               </section>
-              <section className="panel export-card">
+              <section className="panel export-card" id="ctv-export">
                 <div className="aside-heading">
                   <h3>Hoàn tất biên bản</h3>
                   <ReceiptText size={17} />
@@ -1326,9 +1341,7 @@ export default function App() {
                   Xuất file .xlsx
                 </button>
                 <span className="export-hint">
-                  {selectedResult
-                    ? selection.count ? `${selection.count} hợp đồng đã chọn · ${selectedResult.groups.length} CTV` : "Tích chọn ít nhất một hợp đồng để xuất"
-                    : "Sẵn sàng sau khi tải dữ liệu"}
+                  {exportHint}
                 </span>
               </section>
             </aside>
@@ -1380,16 +1393,11 @@ export default function App() {
           </footer>
           <DeveloperCredit />
         </main>
+        <ExportDock canExport={canExport} busy={!!busy} onExport={exportFile} total={selectedResult?.total} count={selection.count} hint={exportHint} label="Xuất Excel" />
       </div>
-      <ProactivePage active={mode === "proactive"} documentInfo={documentInfo} />
+      <ProactivePage active={mode === "proactive"} documentInfo={documentInfo} workspaceDraft={workspaceDraft} />
       {busy && mode === "ctv" && (
-        <div className="busy-overlay" role="status" aria-live="polite">
-          <div>
-            <LoaderCircle size={26} className="spinner" />
-            <strong>{busy}</strong>
-            <p>Vui lòng giữ trang này mở.</p>
-          </div>
-        </div>
+        <ProcessingState message={busy} />
       )}
       {paymentOpen && (
         <PaymentEditor

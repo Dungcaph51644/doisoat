@@ -31,7 +31,23 @@ Lệnh preview phục vụ bản build tại http://127.0.0.1:5174. Không mở 
 5. Mở **Thông tin thanh toán**, chọn tài khoản CTV có sẵn trong mẫu hoặc nhập tên chủ tài khoản, số tài khoản và ngân hàng rồi bấm **Lưu thông tin**.
 6. Trong phần **Người lập và người ký**, nhập **Nhân viên kinh doanh** và **Kế toán phụ trách** (bắt buộc); bộ phận mặc định **Phòng kinh doanh**. Người ký mặc định: Trưởng phòng kinh doanh **Nguyễn Hải Yến**, Giám đốc **Vũ Chính Thuý**, Kế toán trưởng **Nguyễn Hồng Nhung**, Kế toán thanh toán **Nguyễn Mai Liên**. Có thể mở **Người ký mặc định** để sửa. Bấm **Lưu người lập và người ký** để dùng lại; thông tin cũng tự lưu khi xuất và dùng chung hai mục. Tên NVKD được điền vào đầu bảng chi tiết, người đề nghị và chữ ký; tên từng người ký điền đúng vị trí trên giấy đề nghị, kể cả với mẫu cũ. Chọn ngày lập giấy đề nghị và bấm **Xuất file .xlsx**.
 
-Mẫu và tài khoản lưu riêng theo **địa chỉ web, trình duyệt và thiết bị**. `localhost:5173`, `localhost:5174` và website Netlify có bộ nhớ riêng. Dùng **Sao lưu tài khoản / Khôi phục tài khoản** khi chuyển máy hoặc chuyển địa chỉ. Khôi phục bổ sung/cập nhật theo CTV, giữ các CTV khác. File nguồn không được lưu sau khi tải lại/đóng trang. Không có dữ liệu Excel thật trong bản build công khai.
+Mẫu, tài khoản và bản nháp lưu riêng theo **địa chỉ web, trình duyệt và thiết bị**. `localhost:5173`, `localhost:5174` và website Netlify có bộ nhớ riêng. Dùng **Sao lưu tài khoản / Khôi phục tài khoản** khi chuyển máy hoặc chuyển địa chỉ. Khôi phục bổ sung/cập nhật theo CTV, giữ các CTV khác. File nguồn trong phiên đang làm được lưu cục bộ trong bản nháp; không gửi lên máy chủ và không có trong bản build công khai.
+
+## Tự lưu bản nháp
+
+- CTV và chủ động có bản nháp độc lập. Tự lưu file nguồn gốc, mẫu đang dùng, kỳ đối soát, ngày lập, hợp đồng đã tích/bỏ tích, tab và bộ lọc. Thông tin người lập/người ký đang nhập cũng tự lưu; phần chủ động giữ cả tài khoản đang nhập chưa bấm Lưu.
+- Đóng hoặc tải lại trang sẽ tự khôi phục phiên trước, đọc lại file gốc và tính lại tổng tiền. Không lấy tổng tiền cũ làm kết quả. Các lựa chọn của từng kỳ trên cùng file được nhớ riêng; đổi ngày rồi quay lại kỳ cũ sẽ khôi phục lựa chọn cũ.
+- Thanh **Bản nháp** báo đang lưu, đã lưu hoặc lỗi lưu. Có nút **Lưu bản nháp ngay** để lưu trước khi đóng. Khi còn thay đổi chưa ghi xong, trình duyệt có thể nhắc trước khi rời trang. Nếu hết dung lượng hoặc không cho lưu, lỗi được hiển thị và có thể bấm lưu lại.
+- **Bắt đầu phiên mới** xóa bản nháp của mục đang mở, đưa file nguồn và lựa chọn về trống. Giữ mẫu, tài khoản đã lưu và thông tin người ký; bản nháp của mục kia vẫn còn. Đây là một bản nháp hiện hành mỗi mục, chưa phải kho lịch sử nhiều kỳ/file.
+- Tải file nguồn khác bắt đầu lựa chọn mới, không áp dụng ô tích của file cũ. Bản nháp chỉ có trên trình duyệt/thiết bị hiện tại; xóa dữ liệu trang sẽ xóa bản nháp.
+
+## Tìm và lọc các dòng bị loại
+
+Cả hai mục có tìm kiếm không phân biệt dấu/hoa thường trên tên nguồn, điện thoại, khách hàng, MST, số hợp đồng và lý do loại. Có bộ lọc nguồn (gồm **Chưa có tên nguồn**) và lý do; các bộ lọc kết hợp với nhau. Dùng **Xóa bộ lọc** để xem lại toàn bộ. Bảng hiển thị 20 dòng/trang và số dòng phù hợp.
+
+Ở CTV, ô tích đầu bảng chỉ tác động đến toàn bộ kết quả đang lọc, gồm các trang khác. Đổi bộ lọc hoặc chuyển trang không bỏ những hợp đồng đã chọn. Tổng tiền vẫn tính mọi hợp đồng đã tích, kể cả hợp đồng đang bị ẩn bởi bộ lọc. Lý do vẫn chỉ hiển thị trên web, không ghi vào Excel xuất.
+
+Kiểm tra hai chức năng bằng `npm run preview -- --port 5181` rồi `npm run test:drafts`. Script dùng Chrome với profile tạm: tải lại bản nháp cả hai mục, đổi kỳ, xuất và mở lại Excel, thử lỗi lưu/xóa, bắt đầu phiên mới, tìm/lọc và chọn qua nhiều trang. Cần các file kiểm thử riêng tư như phần Kiểm thử bên dưới.
 
 ## Quy tắc cố định
 
@@ -155,7 +171,7 @@ Cả mục CTV và Khách hàng chủ động đều có ô tích ở từng h�
 - **Chọn tất cả / Bỏ chọn tất cả** áp dụng toàn bộ dòng có thể chọn: ở CTV gồm cả các dòng Bị loại, ở chủ động chỉ gồm các dòng hợp lệ trong kỳ. Ô đầu bảng chỉ áp dụng các dòng trong bảng đang xem.
 - Ô tích ở đầu bảng áp dụng toàn bộ kết quả tìm kiếm, bao gồm các trang khác. Dấu gạch biểu thị chỉ chọn một phần kết quả.
 - Tìm kiếm, chuyển trang, sửa tài khoản hoặc chuyển qua lại hai mục giữ lựa chọn. Hai mục có lựa chọn độc lập.
-- Tải file nguồn mới, đổi kỳ hoặc tải lại trang sẽ bắt đầu lại với toàn bộ dòng hợp lệ được chọn; lựa chọn không lưu cho kỳ sau.
+- Tải file nguồn mới sẽ bắt đầu lại với toàn bộ dòng hợp lệ được chọn. Đổi sang kỳ chưa làm dùng lựa chọn mặc định; quay lại kỳ đã làm hoặc tải lại trang sẽ phục hồi lựa chọn từ bản nháp của file đang dùng.
 - Dòng nghi trùng được chọn độc lập theo vị trí dòng nguồn, không gộp theo số hợp đồng.
 - Riêng CTV, có thể tích dòng ở tab **Bị loại** để chủ động đưa vào đối soát, kể cả 0%, 40%, ngoài kỳ hoặc ngày/tỷ lệ chưa hợp lệ. Dòng đã chọn thêm xuất hiện trong Chi tiết và được cộng vào tổng; lý do loại chỉ hiển thị trên web, không ghi vào file Excel xuất. Ngày/tỷ lệ không hợp lệ được giữ nguyên dạng văn bản, không tự sửa. Bỏ tích sẽ đưa ra khỏi biên bản. Quy tắc mặc định vẫn giữ nguyên; dòng thiếu số tiền hợp lệ vẫn chặn xuất cho đến khi sửa hoặc bỏ tích.
 - Nếu dòng đang chọn thiếu dữ liệu tài chính thì chặn xuất. Có thể sửa nguồn hoặc chủ động bỏ tích dòng lỗi. Cảnh báo dữ liệu vẫn được giữ để kiểm tra.
@@ -171,6 +187,18 @@ node scripts/browser-ctv-payments.mjs http://127.0.0.1:5176/
 Script kiểm tra tổng và nhóm CTV, Excel/HTT/ĐNTT, lựa chọn rỗng, hợp đồng trùng, tìm kiếm, phân trang 25 dòng, đổi kỳ/file, chuyển mục, bàn phím và màn hình nhỏ. Các file kiểm thử nằm trong `.private/outputs/`, không đóng gói hoặc dùng thanh toán.
 
 ## Triển khai Netlify
+
+Giao diện dùng chung hệ màu navy–xanh ngọc cho hai mục đối soát. Thanh bốn bước dẫn tới tải tệp, chọn kỳ, kiểm tra và xuất; thanh xuất cố định hiển thị số tiền đang chọn và điều kiện còn thiếu. Bảng có tiêu đề cố định trong vùng cuộn; bấm tên CTV ở bảng tổng hợp để mở danh sách hợp đồng. Trên điện thoại, bảng cuộn ngang trong khung, còn điều hướng và nút xuất luôn dễ tiếp cận.
+
+Các tab hỗ trợ phím mũi tên trái/phải, Home và End. Popup thanh toán giữ focus bên trong và đóng bằng Escape. Hiệu ứng số liệu giữ nguyên giá trị thực, chỉ chuyển opacity/transform; các hiệu ứng trang và thương hiệu kết thúc sau khi xuất hiện. Chế độ giảm chuyển động của thiết bị được tôn trọng. Font hệ thống hỗ trợ tiếng Việt, không tải font hoặc thư viện từ CDN.
+
+Kiểm thử giao diện trên bản build đang chạy (cần Chrome và các fixture riêng):
+
+```sh
+npm run test:ui -- http://127.0.0.1:5182/
+```
+
+Script kiểm tra desktop/mobile, trạng thái trống/lỗi/đang xử lý/xuất thành công, kéo thả, bàn phím, popup, độ tương phản WCAG A/AA, giảm chuyển động và mở lại Excel độc lập. Ảnh kiểm tra và file thử nằm trong `.private/`, không đóng gói công khai.
 
 Đã có [netlify.toml](netlify.toml): build `npm run build`, thư mục công khai `dist`, Node 24, SPA redirect và các header bảo mật. Không cần biến môi trường.
 

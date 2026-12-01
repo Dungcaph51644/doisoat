@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DeveloperCredit from "./DeveloperCredit.jsx";
-import TemplateDownloadButton from "./TemplateDownloadButton.jsx";
+import { UploadCard, Metric, Workflow, ProcessingState, ExportDock } from "./WorkspaceUI.jsx";
 import DocumentInfoFields from "./DocumentInfo.jsx";
+import DraftStatus, { useAutoSave } from "./AutoSave.jsx";
+import ExcludedFilters, { ExcludedPagination } from "./ExcludedFilters.jsx";
+import { readReconciliationDraft, draftScope } from "./lib/drafts.js";
+import { EMPTY_EXCLUDED_FILTERS, filterExcluded } from "./lib/excluded-filters.js";
 import { useContractSelection, SelectionToolbar, SelectionHeader, SelectionCheckbox } from "./ContractSelection.jsx";
 import {
   AlertTriangle,
   ArrowDownToLine,
-  ArrowUpFromLine,
   CalendarDays,
-  Check,
   CheckCircle2,
   ChevronRight,
   FileCheck2,
   FileSpreadsheet,
   FolderOpen,
   Info,
-  LoaderCircle,
-  RefreshCw,
   Save,
   Search,
   ShieldCheck,
@@ -55,68 +55,7 @@ const paymentLabels = {
 };
 const money = (n) => (n == null ? "Chưa có" : formatMoney(n));
 
-function Upload({ title, description, value, onFile, busy, template }) {
-  const ref = useRef();
-  const choose = (file) => {
-    if (file && !busy) onFile(file);
-    if (ref.current) ref.current.value = "";
-  };
-  return (
-    <div
-      className={`upload-card ${value ? "loaded" : ""}`}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        e.preventDefault();
-        choose(e.dataTransfer.files[0]);
-      }}
-    >
-      <div className={`file-icon ${template ? "template" : "source"}`}>
-        <FileSpreadsheet size={23} />
-      </div>
-      <div className="upload-copy">
-        <h3>{title}</h3>
-        <p className={value ? "filename" : ""} title={value?.name}>
-          {value?.name || description}
-        </p>
-        <span className="subtle">
-          {value ? (
-            <>
-              <Check size={13} />
-              {template
-                ? "Đã lưu riêng cho đối soát chủ động"
-                : `${value.count} dòng dữ liệu đã đọc`}
-            </>
-          ) : (
-            "Kéo thả file .xlsx · Tối đa 25 MB"
-          )}
-        </span>
-      </div>
-      <div className="upload-actions">
-        {template && (
-          <TemplateDownloadButton template={value} disabled={busy} label="Tải mẫu biên bản chủ động" kind="proactive" />
-        )}
-        <button
-          className="button secondary small"
-          disabled={busy}
-          onClick={() => ref.current.click()}
-        >
-          {value ? <RefreshCw size={14} /> : <ArrowUpFromLine size={14} />}
-          {value ? (template ? "Thay mẫu" : "Thay file") : "Chọn file"}
-        </button>
-      </div>
-      <input
-        ref={ref}
-        type="file"
-        accept=".xlsx"
-        hidden
-        disabled={busy}
-        aria-label={title}
-        onChange={(e) => choose(e.target.files[0])}
-      />
-    </div>
-  );
-}
-export default function ProactivePage({ active, documentInfo }) {
+export default function ProactivePage({ active, documentInfo, workspaceDraft }) {
   const [source, setSource] = useState(null),
     [sourceName, setSourceName] = useState(""),
     [template, setTemplate] = useState(null);
@@ -131,25 +70,50 @@ export default function ProactivePage({ active, documentInfo }) {
     [search, setSearch] = useState(""),
     [page, setPage] = useState(1);
   const restoreRef = useRef();
+  const [sourceFile, setSourceFile] = useState(null);
+  const [draftReady, setDraftReady] = useState(false), [restoredDraft, setRestoredDraft] = useState(false);
+  const [choices, setChoices] = useState({});
+  const [excludedFilters, setExcludedFilters] = useState(EMPTY_EXCLUDED_FILTERS);
+  const [excludedPage, setExcludedPage] = useState(1);
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        const [saved, bank] = await Promise.all([
+        const [saved, bank, draftRecord] = await Promise.all([
           readSetting("proactive-template"),
           readSetting("proactive-payment"),
+          readSetting("proactive-draft"),
         ]);
+        if (!alive) return;
         if (alive && bank) setPayment({ ...emptyPayment, ...bank });
-        if (saved) {
+        let draft;
+        try { draft = readReconciliationDraft(draftRecord, "proactive"); }
+        catch (e) { if (alive) setError(e.message); }
+        const selectedTemplate = draft ? draft.template : saved;
+        if (selectedTemplate) {
           const info = await runExcel("proactive-template", {
-            bytes: saved.bytes,
+            bytes: selectedTemplate.bytes,
           });
-          if (alive) setTemplate({ ...saved, info });
+          if (alive) setTemplate({ ...selectedTemplate, info });
+        }
+        if (draft) {
+          const parsed = await runExcel("proactive-source", { bytes: draft.sourceFile.bytes });
+          if (alive) {
+            setSource(parsed); setSourceFile(draft.sourceFile); setSourceName(draft.sourceFile.name);
+            setPeriod(draft.period); setRequestDate(draft.requestDate); setChoices(draft.choices);
+            if (["details", "excluded", "warnings", "comparison", "mapping"].includes(draft.view.tab)) setTab(draft.view.tab);
+            setSearch(String(draft.view.search || ""));
+            setExcludedFilters({ ...EMPTY_EXCLUDED_FILTERS, ...draft.view.excludedFilters });
+            if (draft.payment) {
+              setPayment({ ...emptyPayment, ...draft.payment }); setDirty(!!draft.paymentDirty);
+            }
+            setRestoredDraft(true);
+          }
         }
       } catch (e) {
         if (alive) setError(e.message);
       } finally {
-        if (alive) setBusy("");
+        if (alive) { setBusy(""); setDraftReady(true); }
       }
     })();
     return () => {
@@ -173,8 +137,33 @@ export default function ProactivePage({ active, documentInfo }) {
     }
   }, [source, period]);
   const { result, periodError } = computed;
-  const selection = useContractSelection(result, reconcileProactive);
+  const selection = useContractSelection(result, reconcileProactive, false, {
+    choices, onChange: setChoices, scope: draftScope(period),
+  });
   const selectedResult = selection.result;
+  const draftValue = useMemo(() => sourceFile ? {
+    kind: "proactive", sourceFile, template: template ? { bytes: template.bytes, name: template.name, savedAt: template.savedAt } : null,
+    period, requestDate, choices: selection.snapshot, payment, paymentDirty: dirty,
+    view: { tab, search, excludedFilters },
+  } : null, [sourceFile, template, period, requestDate, selection.snapshot, payment, dirty, tab, search, excludedFilters]);
+  const draft = useAutoSave("proactive-draft", draftValue, draftReady && !!sourceFile);
+  const excludedRows = useMemo(() => filterExcluded(result?.excluded || [], excludedFilters, "chủ động"), [result, excludedFilters]);
+  const excludedVisible = excludedRows.slice((excludedPage - 1) * 20, excludedPage * 20);
+  useEffect(() => { setExcludedPage(1); }, [excludedFilters, source, period]);
+  async function newSession() {
+    setBusy("Đang bắt đầu phiên chủ động mới…");
+    try {
+      await workspaceDraft.flush();
+      await draft.clear();
+      setSource(null); setSourceFile(null); setSourceName(""); setChoices({});
+      setPeriod(defaultPeriod()); setRequestDate(dateString(new Date()));
+      setTab("details"); setSearch(""); setExcludedFilters(EMPTY_EXCLUDED_FILTERS);
+      const saved = await readSetting("proactive-payment");
+      setPayment({ ...emptyPayment, ...saved }); setDirty(false);
+      setRestoredDraft(false); setError("");
+    } catch (e) { setError(e.message); }
+    finally { setBusy(""); }
+  }
   const comparison = useMemo(
     () => compareProactiveTemplate(result, template?.info),
     [result, template],
@@ -233,6 +222,8 @@ export default function ProactivePage({ active, documentInfo }) {
         const parsed = await runExcel("proactive-source", { bytes });
         setSource(parsed);
         setSourceName(file.name);
+        setSourceFile({ bytes, name: file.name }); setChoices({}); setRestoredDraft(false);
+        setExcludedFilters(EMPTY_EXCLUDED_FILTERS); setSearch("");
         setTab("details");
         setToast(
           `Đã đọc ${parsed.records.length} hợp đồng từ sheet “${parsed.sheet}”.`,
@@ -328,7 +319,33 @@ export default function ProactivePage({ active, documentInfo }) {
   const scrollPayment = () =>
     document
       .getElementById("proactive-payment")
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      ?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  const tabs = [
+    ["details", "Chi tiết", result?.included.length],
+    ["excluded", "Bị loại", result?.excluded.length],
+    ["warnings", "Cảnh báo", warningCount],
+    ["comparison", "Đối chiếu mẫu", diffCount],
+    ["mapping", "Ánh xạ", null],
+  ];
+  const onTabKeyDown = (event, index) => {
+    const next = event.key === "ArrowRight" ? (index + 1) % tabs.length
+      : event.key === "ArrowLeft" ? (index - 1 + tabs.length) % tabs.length
+        : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : null;
+    if (next === null) return;
+    event.preventDefault();
+    setTab(tabs[next][0]);
+    event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[next]?.focus();
+  };
+  const exportHint = busy ? "Đang xử lý, vui lòng chờ…" : !source ? "Tải file thống kê doanh thu để bắt đầu"
+    : periodError ? periodError
+      : !template ? "Chọn mẫu biên bản chủ động để xuất"
+        : !selection.count ? "Tích chọn ít nhất một hợp đồng để xuất"
+          : selectedResult?.invalidRows.length ? "Kiểm tra các dòng đang chọn thiếu hoặc sai tiền/doanh thu"
+            : !requestDate ? "Chọn ngày lập giấy đề nghị thanh toán"
+              : !documentInfo.ready ? "Đang tải thông tin người lập và người ký"
+                : !documentInfo.complete ? "Điền nhân viên kinh doanh và kế toán phụ trách"
+                  : documentInfo.saving ? "Đang lưu thông tin người lập và người ký"
+                    : `${selection.count} hợp đồng đã chọn · Sẵn sàng xuất Excel`;
   return (
     <div className="main-shell proactive-page" hidden={!active}>
       <header className="topbar">
@@ -342,7 +359,7 @@ export default function ProactivePage({ active, documentInfo }) {
           Xử lý trên thiết bị
         </span>
       </header>
-      <main>
+      <main id="proactive-main" tabIndex={-1}>
         <div className="page-header">
           <div>
             <div className="eyebrow">ĐỐI SOÁT HÀNG THÁNG</div>
@@ -361,6 +378,15 @@ export default function ProactivePage({ active, documentInfo }) {
             Xuất biên bản chủ động
           </button>
         </div>
+        <Workflow source={source} template={template} result={result} canExport={canExport} busy={!!busy}
+          onStep={(step) => {
+            const target = document.getElementById({ files: "proactive-setup", period: "proactive-period", review: "proactive-results", export: "proactive-export" }[step]);
+            target?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+            const control = step === "review" ? document.querySelector('#proactive-main [role="tab"][aria-selected="true"]') : target?.querySelector("input:not([hidden]), button:not(:disabled)");
+            control?.focus({ preventScroll: true });
+          }} />
+        {sourceFile && <DraftStatus draft={draft} profile={documentInfo.draft} workspace={workspaceDraft} restored={restoredDraft}
+          kind="chủ động" busy={!!busy} onNew={newSession} />}
         {error && (
           <div className="notice error" role="alert">
             <AlertTriangle size={19} />
@@ -390,7 +416,7 @@ export default function ProactivePage({ active, documentInfo }) {
             </button>
           </div>
         )}
-        <section className="panel setup-panel">
+        <section id="proactive-setup" className="panel setup-panel">
           <div className="section-heading">
             <div>
               <span className="section-number">01</span>
@@ -399,7 +425,7 @@ export default function ProactivePage({ active, documentInfo }) {
             <span className="section-note">Mẫu và tài khoản lưu riêng</span>
           </div>
           <div className="uploads">
-            <Upload
+            <UploadCard
               title="Thống kê doanh thu — chủ động"
               description="File có cột Hoa hồng khách hàng"
               value={
@@ -409,17 +435,19 @@ export default function ProactivePage({ active, documentInfo }) {
               }
               onFile={(f) => upload(f, "source")}
               busy={!!busy}
+              kind="source"
             />
-            <Upload
+            <UploadCard
               title="Mẫu biên bản chủ động"
               description="Tải mẫu trống có sẵn hoặc chọn mẫu của bạn"
               value={template}
               onFile={(f) => upload(f, "template")}
               busy={!!busy}
-              template
+              kind="template"
+              templateKind="proactive"
             />
           </div>
-          <div className="period-bar">
+          <div className="period-bar" id="proactive-period">
             <div className="period-title">
               <CalendarDays size={18} />
               <div>
@@ -490,7 +518,7 @@ export default function ProactivePage({ active, documentInfo }) {
             </p>
           </div>
         </details>
-        <div className="results-heading">
+        <div id="proactive-results" className="results-heading">
           <div>
             <span className="section-number">02</span>
             <h2>Kiểm tra & đối chiếu</h2>
@@ -511,7 +539,7 @@ export default function ProactivePage({ active, documentInfo }) {
             ],
             [
               "Doanh thu tính hoa hồng",
-              selectedResult ? formatMoney(selectedResult.revenueTotal) : "—",
+              selectedResult?.revenueTotal ?? "—",
               "đ",
               FileSpreadsheet,
             ],
@@ -523,24 +551,12 @@ export default function ProactivePage({ active, documentInfo }) {
             ],
             [
               "Hoa hồng chủ động",
-              selectedResult ? formatMoney(selectedResult.total) : "—",
+              selectedResult?.total ?? "—",
               "đ",
               WalletCards,
             ],
           ].map(([label, value, unit, Icon], i) => (
-            <div
-              key={label}
-              className={`stat ${i === 3 ? "stat-primary" : ""}`}
-            >
-              <div className="stat-top">
-                <span>{label}</span>
-                <Icon size={18} />
-              </div>
-              <div className="stat-value">
-                {value}
-                <span>{unit}</span>
-              </div>
-            </div>
+            <Metric key={label} title={label} value={value} unit={unit} icon={Icon} primary={i === 3} />
           ))}
         </div>
         {selection.error && <div role="alert" className="notice error">{selection.error}</div>}
@@ -594,19 +610,17 @@ export default function ProactivePage({ active, documentInfo }) {
         <section className="panel data-panel proactive-data">
           <div className="table-toolbar">
             <div className="tabs" role="tablist" aria-label="Dữ liệu chủ động">
-              {[
-                ["details", "Chi tiết", result?.included.length],
-                ["excluded", "Bị loại", result?.excluded.length],
-                ["warnings", "Cảnh báo", warningCount],
-                ["comparison", "Đối chiếu mẫu", diffCount],
-                ["mapping", "Ánh xạ", null],
-              ].map(([key, label, count]) => (
+              {tabs.map(([key, label, count], index) => (
                 <button
                   key={key}
+                  id={`proactive-tab-${key}`}
                   role="tab"
                   aria-selected={tab === key}
+                  aria-controls="proactive-tabpanel"
+                  tabIndex={tab === key ? 0 : -1}
                   className={tab === key ? "selected" : ""}
                   onClick={() => setTab(key)}
+                  onKeyDown={(event) => onTabKeyDown(event, index)}
                 >
                   {label}
                   {count != null && <span>{count}</span>}
@@ -614,6 +628,8 @@ export default function ProactivePage({ active, documentInfo }) {
               ))}
             </div>
           </div>
+          {result && ["details", "excluded", "comparison"].includes(tab) && <p className="table-scroll-hint"><span aria-hidden="true">↔</span> Cuộn ngang để xem đầy đủ hợp đồng và số tiền.</p>}
+          <div key={tab} id="proactive-tabpanel" className="tab-content" role="tabpanel" aria-labelledby={`proactive-tab-${tab}`} tabIndex={0}>
           {!result ? (
             <div className="empty">
               <div className="empty-icon">
@@ -643,7 +659,7 @@ export default function ProactivePage({ active, documentInfo }) {
                 </label>
               </div>
               <SelectionToolbar selection={selection} rows={result.included} busy={!!busy} />
-              <div className="table-scroll">
+              <div className="table-scroll" tabIndex={0} role="region" aria-label="Bảng hợp đồng chủ động, cuộn ngang để xem đầy đủ">
                 <table className="proactive-table">
                   <thead>
                     <tr>
@@ -758,8 +774,11 @@ export default function ProactivePage({ active, documentInfo }) {
               </div>
             </>
           ) : tab === "excluded" ? (
-            <div className="table-scroll">
-              <table>
+            <>
+            <ExcludedFilters rows={result.excluded} filters={excludedFilters} onChange={setExcludedFilters}
+              count={excludedRows.length} kind="chủ động" busy={!!busy} />
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="Bảng hợp đồng chủ động bị loại, cuộn ngang để xem đầy đủ">
+              <table className="excluded-table">
                 <thead>
                   <tr>
                     <th>Dòng nguồn</th>
@@ -770,7 +789,7 @@ export default function ProactivePage({ active, documentInfo }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {result.excluded.map((r) => (
+                  {excludedVisible.map((r) => (
                     <tr key={r.sourceRow}>
                       <td>{r.sourceRow}</td>
                       <td>
@@ -788,16 +807,18 @@ export default function ProactivePage({ active, documentInfo }) {
                       </td>
                     </tr>
                   ))}
-                  {!result.excluded.length && (
+                  {!excludedRows.length && (
                     <tr>
                       <td colSpan="5" className="no-results">
-                        Không có dòng bị loại.
+                        {result.excluded.length ? "Không có dòng phù hợp bộ lọc." : "Không có dòng bị loại."}
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
+            <ExcludedPagination page={excludedPage} onPage={setExcludedPage} count={excludedRows.length} kind="chủ động" />
+            </>
           ) : tab === "warnings" ? (
             <div className="warnings-list">
               {missingPayment.map((label) => (
@@ -851,7 +872,7 @@ export default function ProactivePage({ active, documentInfo }) {
                       mẫu.
                     </p>
                   </div>
-                  <div className="table-scroll">
+                  <div className="table-scroll" tabIndex={0} role="region" aria-label="Bảng đối chiếu mẫu chủ động, cuộn ngang để xem đầy đủ">
                     <table>
                       <thead>
                         <tr>
@@ -910,6 +931,7 @@ export default function ProactivePage({ active, documentInfo }) {
                   tính tiền chủ động.
                 </p>
               </div>
+              <div className="table-scroll" tabIndex={0} role="region" aria-label="Bảng ánh xạ dữ liệu chủ động, cuộn ngang để xem đầy đủ">
               <table>
                 <thead>
                   <tr>
@@ -949,8 +971,10 @@ export default function ProactivePage({ active, documentInfo }) {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
+          </div>
         </section>
         <div className="proactive-bottom">
           <section id="proactive-payment" className="panel proactive-payment">
@@ -1030,7 +1054,7 @@ export default function ProactivePage({ active, documentInfo }) {
               </div>
             )}
           </section>
-          <section className="panel export-card">
+          <section id="proactive-export" className="panel export-card">
             <div className="aside-heading">
               <h3>Xuất biên bản chủ động</h3>
               <FileCheck2 size={18} />
@@ -1107,15 +1131,9 @@ export default function ProactivePage({ active, documentInfo }) {
         </footer>
         <DeveloperCredit />
       </main>
-      {busy && (
-        <div className="busy-overlay" role="status" aria-live="polite">
-          <div>
-            <LoaderCircle size={26} className="spinner" />
-            <strong>{busy}</strong>
-            <p>Vui lòng giữ trang này mở.</p>
-          </div>
-        </div>
-      )}
+        <ExportDock canExport={canExport} busy={!!busy} onExport={exportFile} total={selectedResult?.total}
+          count={selection.count} hint={exportHint} label="Xuất Excel" />
+      {busy && <ProcessingState message={busy} />}
     </div>
   );
 }

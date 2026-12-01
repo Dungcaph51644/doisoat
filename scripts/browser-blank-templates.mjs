@@ -92,8 +92,10 @@ try {
   assert.equal(proBook.getWorksheet('DNTT - Chủ động').getCell('C40').value, 'Nguyễn Hồng Nhung');
   assert.equal(proBook.getWorksheet('DNTT - Chủ động').getCell('D40').value, 'Nguyễn Mai Liên');
   assert.equal(proBook.getWorksheet('DNTT - Chủ động').getCell('B7').value, 'Phòng kinh doanh');
+  await expect(section.locator('.draft-status strong')).toContainText('Đã lưu bản nháp');
   await page.reload();
   await page.getByText('Đang đọc thiết lập đã lưu…', { exact: true }).waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Lập biên bản', exact: true }).click();
   await expect(ctvLink).toBeVisible();
   await expect(page.getByLabel('Nhân viên kinh doanh CTV', { exact: true })).toHaveValue('Trần Minh Bình');
   await expect(page.getByLabel('Kế toán phụ trách CTV', { exact: true })).toHaveValue('Nguyễn Thị Lan');

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { contractRowId, selectedReconciliation } from "./lib/selection.js";
 
-export function useContractSelection(result, summarize, includeExcluded = false) {
+export function useContractSelection(result, summarize, includeExcluded = false, memory) {
   const [state, setState] = useState({ scope: null, omitted: new Set() });
   const rows = useMemo(() => result
     ? includeExcluded ? [...result.included, ...result.excluded] : result.included
@@ -11,10 +11,17 @@ export function useContractSelection(result, summarize, includeExcluded = false)
   ), [result, includeExcluded]);
   // A new file or reconciliation period starts with all eligible rows selected.
   // Search, pagination, payment changes and switching modules keep the selection.
-  const omitted = useMemo(
-    () => (state.scope === result ? state.omitted : initialOmitted),
-    [state, result, initialOmitted],
-  );
+  const omitted = useMemo(() => {
+    const saved = memory?.choices[memory.scope];
+    if (Array.isArray(saved)) {
+      const available = new Set(rows.map(contractRowId));
+      return new Set(saved.filter((id) => available.has(id)));
+    }
+    return state.scope === result ? state.omitted : initialOmitted;
+  }, [state, result, initialOmitted, rows, memory?.choices, memory?.scope]);
+  const snapshot = useMemo(() => memory ? {
+    ...memory.choices, [memory.scope]: [...omitted],
+  } : null, [memory?.choices, memory?.scope, omitted]);
   const computed = useMemo(() => {
     try {
       return { result: selectedReconciliation(result, omitted, summarize, includeExcluded) };
@@ -23,6 +30,17 @@ export function useContractSelection(result, summarize, includeExcluded = false)
     }
   }, [result, omitted, summarize, includeExcluded]);
   function choose(rows, checked) {
+    if (memory) {
+      memory.onChange((previous) => {
+        const next = new Set(previous[memory.scope] || omitted);
+        for (const row of rows) {
+          if (checked) next.delete(contractRowId(row));
+          else next.add(contractRowId(row));
+        }
+        return { ...previous, [memory.scope]: [...next] };
+      });
+      return;
+    }
     setState((previous) => {
       const next = new Set(previous.scope === result ? previous.omitted : initialOmitted);
       for (const row of rows) {
@@ -39,6 +57,7 @@ export function useContractSelection(result, summarize, includeExcluded = false)
     count: rows.length - omitted.size,
     rows,
     includeExcluded,
+    snapshot,
     isSelected,
     choose,
   };

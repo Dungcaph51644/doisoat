@@ -4,13 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:ui": "node scripts/browser-ui.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test tests/*.test.js",
     "test:fixtures": "node scripts/verify-fixtures.mjs",
     "test:browser": "node scripts/browser-check.mjs",
-    "test:proactive": "node scripts/verify-proactive.mjs"
+    "test:proactive": "node scripts/verify-proactive.mjs",
+    "test:drafts": "node scripts/browser-drafts.mjs"
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.8.11",

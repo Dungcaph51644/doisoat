@@ -1,22 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import { Save } from "lucide-react";
 import { readSetting, saveSetting } from "./lib/storage.js";
+import { useAutoSave } from "./AutoSave.jsx";
 import { DEFAULT_DOCUMENT_INFO, DOCUMENT_INFO_LABELS, cleanDocumentInfo, hasDocumentInfo, validateDocumentInfo } from "./lib/document-info.js";
 
 export function useDocumentInfo() {
   const [value, setValue] = useState(DEFAULT_DOCUMENT_INFO);
   const [ready, setReady] = useState(false), [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(""), [error, setError] = useState("");
+  const [draftLoaded, setDraftLoaded] = useState(false);
   const revision = useRef(0);
   useEffect(() => {
     let alive = true;
-    readSetting("document-info").then((saved) => {
-      if (alive && saved) setValue(cleanDocumentInfo({ ...DEFAULT_DOCUMENT_INFO, ...saved }));
+    Promise.all([readSetting("document-info"), readSetting("document-info-draft")]).then(([saved, draft]) => {
+      const current = draft?.version === 1 ? draft.data : saved;
+      if (alive && current) setValue(cleanDocumentInfo({ ...DEFAULT_DOCUMENT_INFO, ...current }));
+      if (alive) setDraftLoaded(true);
     }).catch((e) => { if (alive) setError(e.message); })
       .finally(() => { if (alive) setReady(true); });
     return () => { alive = false; };
   }, []);
   function change(key, text) {
+    setDraftLoaded(true);
     revision.current++;
     setValue((current) => ({ ...current, [key]: text }));
     setStatus(""); setError("");
@@ -34,7 +39,8 @@ export function useDocumentInfo() {
       setError(e.message); throw e;
     } finally { setSaving(false); }
   }
-  return { value, change, persist, ready, saving, status, error, complete: hasDocumentInfo(value) };
+  const draft = useAutoSave("document-info-draft", value, ready && draftLoaded);
+  return { value, change, persist, ready, saving, status, error, draft, complete: hasDocumentInfo(value) };
 }
 
 export default function DocumentInfoFields({ controller, kind, disabled }) {
